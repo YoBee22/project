@@ -1,0 +1,43 @@
+{
+  "url": "http://127.0.0.1:8081/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Desal Atlas",
+      "hasCanvas": false,
+      "bodyTextLen": 19163,
+      "bodyTextHash": "696dcaf52d061315d7d8923e1558ce76365a31de2629da09ba1f450bcd065db1",
+      "bodyTextPrefix": "Capacity Over 500,000 m³/day 200,000 – 500,000 50,000 – 200,000 ",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/atlas-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Desal Atlas",
+      "hasCanvas": false,
+      "bodyTextLen": 18822,
+      "bodyTextHash": "e162c947442453bd3fcf2457cf9d4d95fb904beb91b7d685b6e2071c30279eb6",
+      "bodyTextPrefix": "Desal Atlas Public desalination plants, searchable Tech ED EDR H",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/atlas-built-mobile.png"
+    }
+  },
+  "brandWarnings": [
+    "BRAND NOTE: no custom public/og.jpg — the platform will serve the og.grok.me placeholder. Custom cards are the default for games of every kind (DOM board/word games included), whimsical apps, creative tools, and brand-forward pages — only plain utilities (converters, CRUD trackers, admin dashboards) keep the placeholder. If this app is not a plain utility, finish the brand-asset pass per /workspace/.grok/skills/og/SKILL.md."
+  ],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/atlas-built.json",
+  "divergesFromBaseline": true,
+  "baselineReasons": [
+    "desktop: body text replaced (similar length, page start changed)",
+    "mobile: body text replaced (similar length, page start changed)"
+  ]
+}
