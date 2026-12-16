@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gesture Control</title>
+<script>
+// ?embed shows only the camera view, see-through and filling the window, for another page's iframe
+// (the Talk Circle's person icon, engine/js/talk-circle.js).
+const EMBEDDED = new URLSearchParams(location.search).has("embed");
+document.documentElement.classList.toggle("embedded", EMBEDDED);
+</script>
+<script src="panels.js"></script><!-- The gesture guide, eye pointer, Try it here and tracking tips -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -81,14 +88,34 @@
   .camera[data-video=blur] #cam { filter: blur(calc(10px + var(--bg-blur, 0px))) brightness(.85); }
   .camera[data-video=night] #cam { filter: grayscale(1) brightness(1.25) contrast(1.3) sepia(1) hue-rotate(65deg) saturate(3.5) blur(var(--bg-blur, 0px)); }
   .camera.novideo #cam { opacity: 0; }
+  /* Transparent: the page shows behind the lines and characters. While paused, they fade instead of the view going dark. */
+  .camera[data-video=transparent] { background: transparent; }
+  .camera[data-video=transparent]:fullscreen { background: var(--paper); }
+  .camera[data-video=transparent] .camera-msg { color: var(--ink); }
+  .camera[data-video=transparent] .camera-msg span { color: var(--muted); }
+  .camera[data-video=transparent] #toast { box-shadow: 0 4px 18px rgb(20 17 43 / .22); }
+  #overlay { transition: opacity .3s; }
+  .camera.faded #overlay { opacity: .4; }
   .camera[data-video=relax] .scene { background: linear-gradient(160deg, #173B4A, #252B57 55%, #3A2C58); }
-  .camera.snowy .scene { background:
+  .camera[data-video=snow] .scene { background:
       radial-gradient(ellipse 130% 34% at 50% 112%, #F3F7FF 0 60%, transparent 61%),
       linear-gradient(#22306A, #121838 80%); }
-  .camera[data-video=rabbit] .scene { background:
+  .camera[data-video=moon] .scene { background:
       radial-gradient(circle at 84% 16%, #FFF4D2 0 26px, #FFF4D244 27px 40px, transparent 41px),
       radial-gradient(ellipse 120% 40% at 50% 112%, #2F6B4F 0 60%, transparent 61%),
       linear-gradient(#2E2860, #17142F 75%); }
+  /* In another page's iframe (?embed): only the camera view. The color scheme stays light, matching the iframe's,
+     since browsers put an opaque background behind a frame whose scheme differs from its page's. */
+  .embedded, .embedded body { background: transparent; overflow: hidden; }
+  .embedded .wrap { max-width: none; padding: 0; }
+  .embedded .top { display: block; }
+  .embedded .camera-col { position: static; }
+  .embedded .camera { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; }
+  .embedded :is(header, .camera-foot, motion-panel, .hud, .wrap > :not(.top)) { display: none !important; }
+  .embedded .camera-msg { gap: 6px; padding: 12% 16% 30%; font-size: 14px; text-shadow: 0 1px 4px rgb(0 0 0 / .7); }
+  .embedded .camera .camera-msg { color: #fff; }
+  .embedded .camera .camera-msg span { color: #E4E1F2; }
+  .embedded .camera-msg strong { font-size: 18px; }
   .camera-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
   .legend { display: flex; gap: 16px; color: var(--muted); font-size: 14px; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
@@ -101,14 +128,21 @@
   #pause2 { padding: 4px 11px 4px 9px; }
   #fsBtn { padding: 6px; justify-content: center; }
   #fsBtn svg { width: 14px; height: 14px; }
-  /* In fullscreen mode, dock the fullscreen toggle over the lower-right corner of the video */
-  .camera:fullscreen #fsBtn {
-    position: fixed; right: 18px; bottom: 18px; z-index: 35;
-    padding: 10px; background: rgba(34, 30, 61, 0.85); color: #ECE9F4;
+  /* In full screen, over the lower right of the video: the menu icon and Exit full screen, with the tools under the video
+     (#camTools) above them while the menu is open, and their drop-downs moved in with them (syncFullscreenBtn) */
+  .fs-bar { display: none; }
+  .camera:fullscreen .fs-bar { position: absolute; right: 18px; bottom: 18px; z-index: 35; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  .fs-row { display: flex; gap: 8px; }
+  .fs-bar:not(.open) #camTools { display: none; }
+  .camera:fullscreen #camTools { margin: 0; padding: 6px; border-radius: 999px; background: rgba(34, 30, 61, 0.85); backdrop-filter: blur(6px); }
+  .camera:fullscreen :is(#fsBtn, #fsMenuBtn) {
+    padding: 10px; background: rgba(34, 30, 61, 0.85); color: #ECE9F4; font-size: 14px;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.2);
     backdrop-filter: blur(6px);
   }
-  .camera:fullscreen #fsBtn:hover { background: var(--cobalt); color: #fff; }
+  .camera:fullscreen #fsBtn { gap: 8px; padding: 10px 16px 10px 12px; }
+  .camera:fullscreen :is(#fsBtn, #fsMenuBtn):hover, #fsMenuBtn[aria-expanded=true] { background: var(--cobalt); color: #fff; }
+  #fsMenuBtn svg { width: 16px; height: 16px; transform: none; }
   .cam-btn:disabled { opacity: .5; cursor: default; }
   .cam-btn[aria-expanded=true] svg { transform: rotate(180deg); }
   .menu .menu-title + button, .menu hr + .menu-title { margin-top: 0; }
@@ -118,75 +152,13 @@
   [aria-checked=true] .check { background: var(--cobalt); box-shadow: none; }
   [aria-checked=true] .check::after { content: ""; width: 9px; height: 5px; margin-top: -2px;
            border: solid #fff; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
-  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
-  .title-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%;
-               margin-right: 9px; vertical-align: middle; transform: translateY(-1px); }
-  .title-dot.red { background: var(--pink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pink) 20%, transparent); }
-  .title-dot.blue { background: var(--cobalt); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 20%, transparent); }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  /* The shared panels (panels.js), each with its own styles */
+  motion-panel { display: block; }
+  motion-panel[panel=eyes] { margin-top: 16px; }
+  motion-panel:is([panel=try], [panel=about]) { margin-top: 56px; }
 
-  /* Face pointer panel */
-  .face-panel { margin-top: 16px; padding: 18px 20px 20px; border-radius: var(--round);
-                background: var(--surface); }
-  .face-head { display: flex; justify-content: space-between; align-items: flex-start;
-               gap: 12px 20px; flex-wrap: wrap; }
-  .face-head h2 { font-size: 22px; letter-spacing: -0.02em; }
-  #faceStatus { color: var(--muted); font-size: 15px; margin-top: 4px; }
-  .face-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .sens { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
-  .sens input { width: 100px; accent-color: var(--cobalt); }
-  #faceToggle[aria-pressed=true] { background: var(--cobalt); color: #fff; }
-  .meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-            gap: 12px 22px; margin-top: 18px; }
-  .meter { display: grid; gap: 5px; font-size: 14px; color: var(--muted); }
-  .bar { position: relative; height: 8px; border-radius: 99px; background: var(--line); }
-  .bar i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--gold);
-           left: calc(var(--l, 0) * 100%); width: calc(var(--w, 0) * 100%); }
-  /* Draggable cutoff marks */
-  .bar.adjustable { cursor: pointer; touch-action: none; }
-  .bar .mark { position: absolute; top: -5px; bottom: -5px; width: 6px; margin-left: -3px; z-index: 1;
-               border-radius: 3px; background: var(--ink); opacity: .6; cursor: ew-resize;
-               transition: opacity .15s, box-shadow .15s; }
-  .bar .mark:hover, .bar .mark:focus-visible, .meter.adjusting .mark {
-    opacity: 1; outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--cobalt) 30%, transparent); }
-  .meter > span { display: flex; justify-content: space-between; gap: 8px; }
-  .meter em { font-style: normal; font-weight: 600; color: var(--cobalt); opacity: 0; transition: opacity .15s; }
-  .meter.adjusting em, .meter:hover em, .meter:focus-within em { opacity: 1; }
-  .panel-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px 20px;
-                flex-wrap: wrap; margin-top: 12px; padding: 0 4px; }
-  .panel-sliders { display: flex; align-items: center; gap: 14px 22px; flex-wrap: wrap; }
-  .panel-foot output { min-width: 3.2em; color: var(--ink); font-weight: 600; font-size: 14px; }
-  .btn.small { padding: 6px 14px; font-size: 14px; }
-  .bar.signed::after { content: ""; position: absolute; left: calc(50% - 1px); top: -3px; bottom: -3px;
-                       width: 2px; border-radius: 1px; background: var(--muted); }
-
-  /* Guide */
-  .guide h2 { font-size: 28px; letter-spacing: -0.02em; }
-  .guide > p { color: var(--muted); margin: 6px 0 16px; font-size: 15px; }
-  .tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); }
-  .tab { border: 0; background: transparent; padding: 8px 16px; border-radius: 999px;
-         font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
-  .tab[aria-selected=true] { background: var(--ink); color: var(--paper); }
-  /* The dot always takes up its space, so tabs keep their size when it appears */
-  .tab::after { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%;
-                background: var(--pink); opacity: 0; transform: scale(.3); transition: opacity .15s, transform .15s; }
-  .tab.live::after { opacity: 1; transform: none; }
-  .tab { padding-right: 12px; }
-  .guide h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 22px 0 6px 14px; }
-  .gestures { list-style: none; margin: 0; padding: 0; }
-  .gestures li { position: relative; display: grid; grid-template-columns: 46px 1fr auto;
-                 column-gap: 14px; align-items: center; padding: 9px 14px;
-                 border-radius: 14px; overflow: hidden; transition: background .15s; }
-  .glyph { grid-row: span 2; width: 46px; height: 46px; display: grid; place-items: center;
-           border-radius: 50%; background: var(--surface); font-size: 24px; color: var(--ink);
-           transition: background .15s, transform .15s; }
-  .glyph svg { width: 34px; height: 34px; }
-  .gestures li.on .glyph { color: #fff; }
-  .gestures li.has-menu { grid-template-columns: 46px 1fr auto auto; }
-  .gestures li.has-menu .how { grid-column: 2 / 5; }
-  .more { grid-row: 1; grid-column: 4; width: 30px; height: 26px; margin: -4px -6px -4px 0;
-          border: 0; border-radius: 8px; background: transparent; color: var(--muted);
-          font-size: 20px; line-height: 1; cursor: pointer; }
-  .more:hover, .more[aria-expanded=true] { background: var(--paper); color: var(--ink); }
+  /* Drop-down menus */
   .menu { position: fixed; z-index: 40; width: 350px; max-height: calc(100vh - 16px); overflow-y: auto; padding: 6px; border-radius: 16px;
           background: var(--surface); box-shadow: 0 18px 40px rgb(20 17 43 / .22), 0 0 0 1px var(--line); }
   .menu[hidden] { display: none; }
@@ -199,91 +171,10 @@
   .menu small { display: block; color: var(--muted); font-size: 14px; }
   .radio { width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line); }
   [aria-checked=true] .radio { box-shadow: inset 0 0 0 5px var(--cobalt); }
-  .name { font-weight: 700; }
-  .does { font-size: 14px; font-weight: 600; color: var(--cobalt); text-align: right; }
-  .how { grid-column: 2 / 4; color: var(--muted); font-size: 15px; line-height: 1.35; }
-  .gestures li::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px;
-                        width: calc(var(--p, 0) * 100%); background: var(--pink); }
-  .gestures li.on { background: var(--surface); }
-  .gestures li.on .glyph { background: var(--pink); transform: scale(1.06); }
-  .gestures li.flash { animation: flash .8s ease-out; }
-  @keyframes flash { from { background: color-mix(in srgb, var(--pink) 30%, transparent); } }
-
-  /* Play area */
-  .play { margin-top: 56px; }
-  .play-head { display: flex; justify-content: space-between; align-items: baseline;
-               gap: 16px; margin-bottom: 16px; }
-  .play h2 { font-size: 40px; letter-spacing: -0.03em; }
-  #zoomLabel { color: var(--muted); font-weight: 600; }
-  .play-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
-  .panel { background: var(--surface); border-radius: var(--round); padding: 20px; }
-  .panel h3 { font-size: 18px; margin-bottom: 4px; }
-  .hint { color: var(--muted); font-size: 15px; }
-
-  .deck { grid-row: span 2; display: flex; flex-direction: column; gap: 14px; }
-  .viewport { flex: 1; min-height: 260px; overflow: hidden; border-radius: 16px; }
-  #track { display: flex; height: 100%; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
-  .slide { flex: 0 0 100%; display: grid; place-items: center; color: #fff;
-           font-size: clamp(120px, 16vw, 220px); font-weight: 700; letter-spacing: -0.06em; }
-  .slide:nth-child(1) { background: #3352F5; }
-  .slide:nth-child(2) { background: #F2367A; }
-  .slide:nth-child(3) { background: #2A2552; }
-  .slide:nth-child(4) { background: #7A5CF0; }
-  .slide:nth-child(5) { background: #0E9E8E; }
-  .deck-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  #pageLabel { font-weight: 600; }
-
-  .big-btn { width: 100%; margin-top: 14px; padding: 22px; border: 0; border-radius: 16px;
-             background: var(--ink); color: var(--paper); font-size: 22px; font-weight: 700;
-             cursor: pointer; transition: transform .1s, background .15s; }
-  .big-btn:hover { background: var(--cobalt); color: #fff; }
-  .big-btn:active, .big-btn.pressed { transform: scale(.97); }
-  .reaction { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
-  #reaction { font-size: 52px; line-height: 1; }
-
-  .sandbox { grid-column: 1 / -1; }
-  #field { position: relative; height: 220px; margin-top: 14px; border-radius: 16px;
-           background-image: radial-gradient(var(--line) 1.5px, transparent 1.5px);
-           background-size: 22px 22px; }
-  #card { position: absolute; left: 24px; top: 24px; width: 150px; padding: 28px 0;
-          border-radius: 16px; background: var(--pink); color: #fff; text-align: center;
-          font-weight: 700; font-size: 18px; transition: box-shadow .15s, transform .15s; }
-  #card.lifted { transform: rotate(-3deg) scale(1.05);
-                 box-shadow: 0 16px 30px color-mix(in srgb, var(--pink) 45%, transparent); }
-
-  .tips { margin-top: 56px; max-width: 70ch; }
-  .tips h2 { font-size: 28px; letter-spacing: -0.02em; margin-bottom: 12px; }
-  .tips ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
-  .tips li { margin-bottom: 8px; }
-  .tips b { color: var(--ink); }
-
-  /* On-screen circles: pink follows your hand, blue follows your eyes and head */
-  #cursor, #eyeCursor { position: fixed; left: 0; top: 0; border-radius: 50%; pointer-events: none;
-                        display: none; transition: background .1s, transform .1s, opacity .3s; }
-  #cursor { width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 3px solid var(--pink); z-index: 21; }
-  #cursor.idle { opacity: .45; }
-  #cursor.grab { background: var(--pink); transform: scale(.75); }
-  #cursor.tapping { transform: scale(.55); background: var(--pink); }
-  #eyeCursor { width: 38px; height: 38px; margin: -19px 0 0 -19px; border: 3px solid var(--cobalt); z-index: 20;
-               box-shadow: 0 0 0 6px color-mix(in srgb, var(--cobalt) 18%, transparent); }
-  #eyeCursor.tapping { transform: scale(.55); background: var(--cobalt); }
-  #cursor.rested, #eyeCursor.rested { border-style: dashed; }
-  .splash { position: fixed; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
-            pointer-events: none; z-index: 25; border: 3px solid var(--c);
-            background: color-mix(in srgb, var(--c) 30%, transparent);
-            animation: splash .6s cubic-bezier(.2, .7, .3, 1) forwards; }
-  .splash.ptr { --c: var(--pink); }  .splash.eye { --c: var(--cobalt); }  .splash.mouse { --c: var(--muted); }
-  @keyframes splash { from { transform: scale(.4); opacity: 1; } to { transform: scale(3.6); opacity: 0; } }
-
-  .confetti { position: fixed; top: -50px; font-size: 34px; pointer-events: none; z-index: 30;
-              animation: fall 2.6s cubic-bezier(.3, .1, .6, 1) forwards; }
-  @keyframes fall { to { transform: translateY(115vh) rotate(680deg); } }
 
   @media (max-width: 1000px) {
     .top { grid-template-columns: 1fr; }
     .camera-col { position: static; }
-    .play-grid { grid-template-columns: 1fr; }
-    .deck { grid-row: auto; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -321,6 +212,13 @@
         <button class="cam-btn" id="fsBtn" aria-label="Enter full screen" aria-pressed="false" title="Toggle full screen" data-local>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <div class="fs-bar" id="fsBar" data-local>
+          <div class="fs-row">
+            <button class="cam-btn" id="fsMenuBtn" aria-label="Menu" title="Lines, video and pause" aria-haspopup="true" aria-expanded="false" aria-controls="camTools">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
       <div class="camera-foot" id="cameraFoot">
         <p class="legend" aria-label="Line colors">
@@ -329,165 +227,21 @@
           <span><span class="key" style="background:#8098FF"></span>Body</span>
         </p>
         <div class="cam-tools" id="camTools" data-local>
-          <button class="cam-btn" id="linesBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="linesMenu">Lines and dots <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="cam-btn" id="videoBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="videoMenu">Video <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="cam-btn" id="linesBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="linesMenu">Lines and Face Mesh <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button class="cam-btn" id="pause2" aria-pressed="false" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/><rect x="9.4" y="3.5" width="2.6" height="9" rx="1" fill="currentColor"/></svg>Pause</button>
         </div>
       </div>
 
-      <section class="face-panel" aria-labelledby="faceTitle">
-        <div class="face-head">
-          <div>
-            <h2 id="faceTitle"><span class="title-dot blue" aria-hidden="true"></span>Eye pointer</h2>
-            <p id="faceStatus">Waiting for your face</p>
-          </div>
-          <div class="face-controls" data-local>
-            <label class="sens">Sensitivity <input type="range" id="sens" min="0.5" max="2" step="0.1" value="1"></label>
-            <button class="btn quiet" id="recenter">Recenter</button>
-            <button class="btn" id="faceToggle" aria-pressed="true">Turn off</button>
-          </div>
-        </div>
-        <div class="meters" id="meters" data-local></div>
-      </section>
-      <div class="panel-foot" data-local>
-        <div class="panel-sliders">
-          <label class="sens">Background blur
-            <input type="range" id="bgBlur" min="0" max="20" step="1" value="0">
-            <output id="bgBlurOut" for="bgBlur">0 px</output></label>
-          <label class="sens">Face close-up
-            <input type="range" id="faceZoom" min="1" max="2.5" step="0.05" value="1">
-            <output id="faceZoomOut" for="faceZoom">1.0x</output></label>
-        </div>
-        <button class="btn quiet small" id="restoreDefaults">Restore defaults</button>
-      </div>
+      <motion-panel panel="eyes"></motion-panel>
     </div>
 
-    <section class="guide" aria-labelledby="guideTitle">
-      <h2 id="guideTitle"><span class="title-dot red" aria-hidden="true"></span>Gestures</h2>
-      <p>Each gesture lights up as it's recognized. Held gestures fill a bar until they fire. A dot on a tab means something there is active.</p>
-
-      <div class="tabs" role="tablist" aria-label="Gesture groups" data-local>
-        <button class="tab" role="tab" id="tab-hands" aria-controls="g-hands" aria-selected="true">Hands</button>
-        <button class="tab" role="tab" id="tab-face" aria-controls="g-face" aria-selected="false">Face and head</button>
-        <button class="tab" role="tab" id="tab-body" aria-controls="g-body" aria-selected="false">Body</button>
-      </div>
-
-      <div role="tabpanel" id="g-hands" aria-labelledby="tab-hands">
-        <h3>One hand, moving</h3>
-        <ul class="gestures">
-          <li data-g="cursor"><span class="glyph" id="pointGlyph"></span><span class="name">Point</span><span class="does">Move pink circle</span><span class="how">Index and middle fingers up together, the other two folded. Your index finger alone never moves the circle.</span></li>
-          <li data-g="click" class="has-menu"><span class="glyph" id="clickGlyph"></span><span class="name">Click</span><span class="does" id="clickWhere">At pink circle</span>
-            <button class="more" id="clickMenuBtn" aria-label="Choose click method" aria-haspopup="menu" aria-expanded="false" aria-controls="clickMenu" data-local>⋯</button>
-            <span class="how" id="clickHow"></span></li>
-          <li data-g="swipeX"><span class="glyph">👋</span><span class="name">Swipe sideways</span><span class="does">Change page</span><span class="how">Open hand, sweep left for the next page or right to go back</span></li>
-          <li data-g="swipeY"><span class="glyph">🖐️</span><span class="name">Swipe up or down</span><span class="does">Scroll</span><span class="how">Open hand, sweep up to scroll down the page, down to scroll up</span></li>
-          <li data-g="pinch"><span class="glyph">🤏</span><span class="name">Pinch and drag</span><span class="does">Drag</span><span class="how">Touch thumb to index tip over the card, move, then let go</span></li>
-        </ul>
-        <h3>One hand, held for a second</h3>
-        <ul class="gestures">
-          <li data-g="up"><span class="glyph">👍</span><span class="name">Thumbs up</span><span class="does">Like</span><span class="how">Fist with thumb pointing up</span></li>
-          <li data-g="down"><span class="glyph">👎</span><span class="name">Thumbs down</span><span class="does">Dislike</span><span class="how">Fist with thumb pointing down</span></li>
-          <li data-g="love"><span class="glyph">🤟</span><span class="name">"I love you" sign</span><span class="does">Light or dark</span><span class="how">Thumb, index and little finger out</span></li>
-          <li data-g="fist"><span class="glyph">✊</span><span class="name">Fist</span><span class="does">Pause or resume</span><span class="how">Closed fist. Pauses every gesture, including eyes, face and head.</span></li>
-        </ul>
-        <h3>Two hands</h3>
-        <ul class="gestures">
-          <li data-g="zoom"><span class="glyph">🙌</span><span class="name">Stretch</span><span class="does">Zoom</span><span class="how">Both hands open, move them apart or together</span></li>
-        </ul>
-      </div>
-
-      <div role="tabpanel" id="g-face" aria-labelledby="tab-face" hidden>
-        <h3>Eyes</h3>
-        <ul class="gestures">
-          <li data-g="look"><span class="glyph">👀</span><span class="name">Look around</span><span class="does">Move cursor</span><span class="how">Turn your head and eyes toward where you want the blue eye circle. Head movement does most of the work.</span></li>
-          <li data-g="dblink"><span class="glyph">😑</span><span class="name">Double blink</span><span class="does">Click</span><span class="how">Two quick, firm blinks in a row</span></li>
-          <li data-g="wink"><span class="glyph">😉</span><span class="name">Wink</span><span class="does">Eye pointer on or off</span><span class="how">Close one eye for half a second</span></li>
-          <li data-g="eyesClosed"><span class="glyph">😌</span><span class="name">Close your eyes</span><span class="does">Recenter</span><span class="how">Face the middle of the screen and shut both eyes for a second</span></li>
-        </ul>
-        <h3>Mouth</h3>
-        <ul class="gestures">
-          <li data-g="mouthOpen"><span class="glyph">😮</span><span class="name">Open mouth</span><span class="does">Scroll down or up</span><span class="how">Hold your mouth open to scroll down until you close it. Put a fingertip on your nose as well to scroll up instead.</span></li>
-          <li data-g="smile"><span class="glyph">😄</span><span class="name">Smile</span><span class="does">Smile reaction</span><span class="how">A big smile for a second</span></li>
-          <li data-g="pucker"><span class="glyph">😘</span><span class="name">Kiss</span><span class="does">Hearts</span><span class="how">Pucker your lips for half a second</span></li>
-          <li data-g="talk"><span class="glyph">🗣️</span><span class="name">Talking</span><span class="does">Pauses mouth gestures</span><span class="how">Noticed automatically when your mouth moves quickly, so speaking doesn't scroll</span></li>
-        </ul>
-        <h3>Eyebrows</h3>
-        <ul class="gestures">
-          <li data-g="brows"><span class="glyph">🤨</span><span class="name">Raise eyebrows</span><span class="does">Scroll up</span><span class="how">Hold them up, mouth closed. The Eyebrows raised bar under the camera shows how far: past its mark starts scrolling.</span></li>
-        </ul>
-        <h3>Head</h3>
-        <ul class="gestures">
-          <li data-g="nod"><span class="glyph">↕️</span><span class="name">Nod</span><span class="does">Like</span><span class="how">Nod yes a couple of times</span></li>
-          <li data-g="shake"><span class="glyph">↔️</span><span class="name">Shake</span><span class="does">Dislike</span><span class="how">Shake no a couple of times</span></li>
-          <li data-g="tilt"><span class="glyph">⤵️</span><span class="name">Tilt sideways</span><span class="does">Change page</span><span class="how">Lean your head toward a shoulder: right for the next page, left to go back</span></li>
-        </ul>
-      </div>
-
-      <div role="tabpanel" id="g-body" aria-labelledby="tab-body" hidden>
-        <h3>Whole body, standing back</h3>
-        <ul class="gestures">
-          <li data-g="dance"><span class="glyph">💃</span><span class="name">Overhead dance</span><span class="does">Dance party</span><span class="how">Both hands above your head, sway side to side three times</span></li>
-          <li data-g="tpose"><span class="glyph">🧍</span><span class="name">T-pose</span><span class="does">Reset</span><span class="how">Arms straight out to the sides for a second</span></li>
-        </ul>
-      </div>
-    </section>
+    <motion-panel panel="gestures"></motion-panel>
   </div>
 
-  <section class="play" id="play" aria-labelledby="playTitle">
-    <div class="play-head">
-      <h2 id="playTitle">Try it here</h2>
-      <span id="zoomLabel">Zoom 100%</span>
-    </div>
-    <div class="play-grid">
-      <div class="panel deck">
-        <div class="viewport">
-          <div id="track">
-            <div class="slide">1</div><div class="slide">2</div><div class="slide">3</div>
-            <div class="slide">4</div><div class="slide">5</div>
-          </div>
-        </div>
-        <div class="deck-bar">
-          <button class="btn quiet" onclick="turnPage(-1)">Previous</button>
-          <span id="pageLabel">Page 1 of 5</span>
-          <button class="btn quiet" onclick="turnPage(1)">Next</button>
-        </div>
-      </div>
-
-      <div class="panel">
-        <h3>Click target</h3>
-        <p class="hint">Click it with your hand, or look at it and double blink.</p>
-        <button class="big-btn" id="tapBtn" onclick="tapMe()">Clicked 0 times</button>
-      </div>
-
-      <div class="panel">
-        <h3>Reaction</h3>
-        <p class="hint">Thumbs up or down, nod or shake, smile or kiss.</p>
-        <div class="reaction"><span id="reaction">🫥</span><span id="reactionLabel">No reaction yet</span></div>
-      </div>
-
-      <div class="panel sandbox">
-        <h3>Drag area</h3>
-        <p class="hint">Pinch over the card to pick it up.</p>
-        <div id="field"><div id="card">Drag me</div></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="tips" aria-labelledby="tipsTitle">
-    <h2 id="tipsTitle">Getting reliable tracking</h2>
-    <ul>
-      <li><b>Light your face and hands from the front.</b> A bright window behind you makes hands and eyes hard to see.</li>
-      <li><b>Sit about an arm's length away</b> for hand and face gestures, and step back until your raised arms fit in the frame for the dance and T-pose.</li>
-      <li><b>Recenter the eye pointer</b> whenever it drifts: face the middle of the screen and close your eyes for a second, or use the Recenter button.</li>
-      <li><b>Steer mostly with your head.</b> Webcams see eye movement only roughly, so eyes fine-tune where the head points.</li>
-      <li><b>Make a fist or wink to stop</b> before reaching for a mug or looking away from the screen for a while.</li>
-      <li><b>Keep this tab visible.</b> Browsers stop the camera loop in hidden tabs.</li>
-    </ul>
-  </section>
+  <motion-panel panel="try"></motion-panel>
+  <motion-panel panel="about"></motion-panel>
 </div>
-
-<div id="eyeCursor"></div>
-<div id="cursor"></div>
 
 <div class="menu" id="linesMenu" role="menu" aria-label="Lines and dots" hidden data-local>
   <p class="menu-title">Style</p>
@@ -495,7 +249,7 @@
   <button role="menuitemradio" data-style="both" aria-checked="false"><span class="radio"></span><span>Lines and dots</span></button>
   <button role="menuitemradio" data-style="lines" aria-checked="false"><span class="radio"></span><span>Lines only</span></button>
   <button role="menuitemradio" data-style="dots" aria-checked="false"><span class="radio"></span><span>Dots only<small>The face becomes a cloud of 478 points.</small></span></button>
-  <button role="menuitemradio" data-style="off" aria-checked="false"><span class="radio"></span><span>Off</span></button>
+  <button role="menuitemradio" data-style="off" aria-checked="false"><span class="radio"></span><span>No Lines</span></button>
   <hr>
   <p class="menu-title">Show</p>
   <button role="menuitemcheckbox" data-show="hands" aria-checked="false"><span class="check"></span><span>Hands</span></button>
@@ -505,10 +259,12 @@
 </div>
 
 <div class="menu" id="videoMenu" role="menu" aria-label="Video" hidden data-local>
-  <p class="menu-title">Video</p>
+  <p class="menu-title">Background</p>
+  <button role="menuitemradio" data-video="transparent" aria-checked="false"><span class="radio"></span><span>Transparent<small>The page shows through, no video.</small></span></button>
   <button role="menuitemradio" data-video="dark" aria-checked="false"><span class="radio"></span><span>Dark background<small>Only the lines and dots, no video.</small></span></button>
   <button role="menuitemradio" data-video="snow" aria-checked="false"><span class="radio"></span><span>Snowing<small>Falling snow, no video.</small></span></button>
   <button role="menuitemradio" data-video="relax" aria-checked="false"><span class="radio"></span><span>Relaxing<small>Soft drifting lights, no video.</small></span></button>
+  <button role="menuitemradio" data-video="moon" aria-checked="false"><span class="radio"></span><span>Moonlight<small>A hill under the moon, no video.</small></span></button>
   <button role="menuitemradio" data-video="camera" aria-checked="false"><span class="radio"></span><span>Camera</span></button>
   <button role="menuitemradio" data-video="dim" aria-checked="false"><span class="radio"></span><span>Dimmed</span></button>
   <button role="menuitemradio" data-video="mono" aria-checked="false"><span class="radio"></span><span>Black and white</span></button>
@@ -516,160 +272,112 @@
   <button role="menuitemradio" data-video="night" aria-checked="false"><span class="radio"></span><span>Night vision</span></button>
   <hr>
   <p class="menu-title">Characters</p>
-  <p class="menu-note">They copy your face and follow your hands.</p>
-  <button role="menuitemradio" data-video="rabbit" aria-checked="false"><span class="radio"></span><span>Rabbit</span></button>
-  <button role="menuitemradio" data-video="santa" aria-checked="false"><span class="radio"></span><span>Santa</span></button>
-  <button role="menuitemradio" data-video="reindeer" aria-checked="false"><span class="radio"></span><span>Reindeer</span></button>
-  <button role="menuitemradio" data-video="snowman" aria-checked="false"><span class="radio"></span><span>Snowman</span></button>
-  <button role="menuitemradio" data-video="elf" aria-checked="false"><span class="radio"></span><span>Elf</span></button>
-  <button role="menuitemradio" data-video="gingerbread" aria-checked="false"><span class="radio"></span><span>Gingerbread cookie</span></button>
+  <p class="menu-note">They copy your face and follow your hands, over any background.</p>
+  <button role="menuitemradio" data-character="" aria-checked="false"><span class="radio"></span><span>None</span></button>
+  <button role="menuitemradio" data-character="rabbit" aria-checked="false"><span class="radio"></span><span>Rabbit</span></button>
+  <button role="menuitemradio" data-character="santa" aria-checked="false"><span class="radio"></span><span>Santa</span></button>
+  <button role="menuitemradio" data-character="reindeer" aria-checked="false"><span class="radio"></span><span>Reindeer</span></button>
+  <button role="menuitemradio" data-character="snowman" aria-checked="false"><span class="radio"></span><span>Snowman</span></button>
+  <button role="menuitemradio" data-character="elf" aria-checked="false"><span class="radio"></span><span>Elf</span></button>
+  <button role="menuitemradio" data-character="gingerbread" aria-checked="false"><span class="radio"></span><span>Gingerbread cookie</span></button>
+  <hr>
+  <p class="menu-title">Character eyes</p>
+  <button role="menuitemradio" data-eyes="simple" aria-checked="false"><span class="radio"></span><span>Simple Eyes</span></button>
+  <button role="menuitemradio" data-eyes="googly" aria-checked="false"><span class="radio"></span><span>Googly Eyes</span></button>
+  <button role="menuitemradio" data-eyes="elf" aria-checked="false"><span class="radio"></span><span>Elf Eyes</span></button>
   <hr>
   <button role="menuitemcheckbox" data-show="mirror" aria-checked="false"><span class="check"></span><span>Mirror view<small>Like looking in a mirror.</small></span></button>
 </div>
 
-<div class="menu" id="clickMenu" role="menu" aria-labelledby="clickMenuTitle" hidden data-local>
-  <p class="menu-title" id="clickMenuTitle">Click method</p>
-  <button role="menuitemradio" data-method="both" aria-checked="false"><span class="radio"></span>
-    <span>Two fingers, two move down<small>Dip both fingers and lift them. Clicks at the pink circle.</small></span></button>
-  <button role="menuitemradio" data-method="middle" aria-checked="false"><span class="radio"></span>
-    <span>Two fingers, middle moves down<small>Ergonomic. Clicks at the pink circle.</small></span></button>
-  <button role="menuitemradio" data-method="single" aria-checked="false"><span class="radio"></span>
-    <span>Index finger points, then moves down<small>Clicks where you're looking.</small></span></button>
-</div>
 
 <script>
-// Page actions. Change these to control your own content.
+// What each gesture does to the page is in panels.js: turnPage, react, setZoom, toggleTheme, reset and the rest.
 const $ = id => document.getElementById(id);
-const PAGES = 5;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let page = 1, taps = 0, zoom = 1, toastTimer;
+// The panels, which hold the settings and apply the gestures (panels.js). Framed in a page that has asked for it
+// (MotionPanels.surround), they're that page's, so gestures point, click and scroll there. In other frames, only the view shows.
+let P = MotionPanels;
+if (EMBEDDED) try { if (parent !== window && parent.MotionPanels?.surrounding) P = parent.MotionPanels; } catch {}   // another site's page
+const SURROUND = P !== MotionPanels;
+const WIN = SURROUND ? parent : window;   // the window gestures apply to
+let toastTimer;
 
 function announce(msg) {
+  if (SURROUND) return P.announce(msg);
   const t = $("toast");
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove("show"), 1400);
 }
-function turnPage(step) {
-  page = Math.min(PAGES, Math.max(1, page + step));
-  $("track").style.transform = `translateX(${-(page - 1) * 100}%)`;
-  $("pageLabel").textContent = `Page ${page} of ${PAGES}`;
-}
-function tapMe() {
-  taps++;
-  $("tapBtn").textContent = `Clicked ${taps} ${taps === 1 ? "time" : "times"}`;
-}
-function react(emoji, label) { $("reaction").textContent = emoji; $("reactionLabel").textContent = label; }
-function setZoom(z) {
-  zoom = Math.min(1.8, Math.max(0.6, z));
-  $("play").style.zoom = zoom;
-  $("zoomLabel").textContent = "Zoom " + Math.round(zoom * 100) + "%";
-}
-function toggleTheme() {
-  const dark = document.documentElement.classList.toggle("dark");
-  try { localStorage.setItem("gesture-theme", dark ? "dark" : "light"); } catch {}
-  return dark;
-}
-try { if (localStorage.getItem("gesture-theme") === "dark") document.documentElement.classList.add("dark"); } catch {}
-function reset() {
-  page = 1; turnPage(0); setZoom(1); scrollTo({ top: 0, behavior: "smooth" });
-  $("card").style.left = "24px"; $("card").style.top = "24px";
-  react("🫥", "No reaction yet");
-}
-function burst(emojis, count = 44) {
-  if (calm) return;
-  for (let i = 0; i < count; i++) {
-    const c = document.createElement("div");
-    c.className = "confetti";
-    c.textContent = emojis[i % emojis.length];
-    c.style.left = Math.random() * 100 + "vw";
-    c.style.animationDelay = Math.random() * 0.9 + "s";
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 4000);
-  }
-}
-const danceParty = () => burst(["🎉", "💃", "🕺", "✨", "🪩"]);
+try { if (!EMBEDDED && localStorage.getItem("gesture-theme") === "dark") document.documentElement.classList.add("dark"); } catch {}
+const danceParty = () => P.burst(["🎉", "💃", "🕺", "✨", "🪩"]);
 
-// A ripple where a click lands. kind: "ptr" (pink), "eye" (blue) or "mouse"
-function splash(x, y, kind) {
-  const s = document.createElement("div");
-  s.className = "splash " + kind;
-  s.style.left = x + "px";
-  s.style.top = y + "px";
-  document.body.appendChild(s);
-  setTimeout(() => s.remove(), 700);
+// What the two menus under the video choose, remembered between visits and kept in the page's hash (panels.js)
+const { view } = P;
+if (!SURROUND) {
+  const linked = P.readHash();
+  if (linked) P.applyHash(linked);
+  P.linkHash();
 }
-
-// Hand icons. Each finger is "up", "dip" (moving down, with its old outline and an arrow) or "fold".
-function handSVG({ index = "up", middle = "up" } = {}) {
-  const skin = 'fill="#FFC83D" stroke="#B7791F" stroke-width="1.1"';
-  const ghost = 'fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="1" stroke-dasharray="2 1.6"';
-  const bothDip = index === "dip" && middle === "dip";
-  const finger = (x, tip, state) => {
-    const w = 4.4, base = 19;
-    if (state === "fold") return `<rect x="${x}" y="13" width="${w}" height="6.5" rx="2.2" ${skin}/>`;
-    const top = state === "dip" ? tip + 6 : tip;
-    const solid = `<rect x="${x}" y="${top}" width="${w}" height="${base - top}" rx="2.2" ${skin}/>`;
-    // A single moving finger shows its old outline; when both move, the arrows say enough
-    return state === "dip" && !bothDip ? `<rect x="${x}" y="${tip}" width="${w}" height="${base - tip}" rx="2.2" ${ghost}/>` + solid : solid;
-  };
-  const arrow = x => `<path d="M${x} 3.5v7m-2.6-2.6 2.6 2.6 2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
-  const overArrow = x => `<path d="M${x} 0.9v6.2m-1.9-1.9 1.9 1.9 1.9-1.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return `<svg viewBox="0 0 32 32" aria-hidden="true">
-    <rect x="17.4" y="12.6" width="4.2" height="6.4" rx="2.1" ${skin}/>
-    <rect x="21.4" y="13.8" width="3.8" height="5.4" rx="1.9" ${skin}/>
-    ${finger(12.8, 2.8, middle)}${finger(8.2, 4, index)}
-    <rect x="7.5" y="15" width="18" height="13.5" rx="5.5" ${skin}/>
-    <rect x="3.6" y="16.5" width="4.6" height="9.5" rx="2.3" transform="rotate(-28 5.9 21.2)" ${skin}/>
-    ${index === "dip" && middle === "dip"
-      ? overArrow(10.4) + overArrow(15)                     // both fingers: arrows side by side over them
-      : (index === "dip" ? arrow(4.4) : "") + (middle === "dip" ? arrow(20.4) : "")}
-  </svg>`;
-}
-$("pointGlyph").innerHTML = handSVG();
-
-// Camera view settings, remembered between visits
-const view = { style: "mesh", hands: true, face: true, body: true, trails: false, video: "dark", mirror: true };
-try {
-  Object.assign(view, JSON.parse(localStorage.getItem("gesture-view") || "{}"));
-  // Dark background became the default: switch to it once, then remember your choices as usual
-  if (!localStorage.getItem("gesture-dark-default")) { view.video = "dark"; localStorage.setItem("gesture-dark-default", "1"); }
-  // Lines and Face Mesh became the default: switch to it once, then remember your choices as usual
-  if (!localStorage.getItem("gesture-mesh-default")) { view.style = "mesh"; localStorage.setItem("gesture-mesh-default", "1"); }
-} catch {}
 const COSTUMES = new Set(["rabbit", "santa", "reindeer", "snowman", "elf", "gingerbread"]);
-const NO_VIDEO = new Set(["dark", "snow", "relax", ...COSTUMES]);
-const SNOWING = new Set(["snow", "santa", "reindeer", "snowman", "elf", "gingerbread"]);
-let pauseDark = false;   // set while paused: show the dark background without changing your saved choice
-const shownVideo = () => pauseDark ? "dark" : view.video;
+const NO_VIDEO = new Set(["transparent", "dark", "snow", "relax", "moon"]);
+// Set while paused: show only the lines on the dark background without changing your saved choices. A transparent
+// background stays, with what's drawn on it faded.
+let pauseDark = false;
+const goesDark = () => pauseDark && view.video !== "transparent";
+const shownVideo = () => goesDark() ? "dark" : view.video;
+const shownCharacter = () => goesDark() ? "" : view.character;
 let applyCameraCrop = () => {};
 function applyView() {
-  if (!COSTUMES.has(view.video) && !document.querySelector(`#videoMenu [data-video="${view.video}"]`)) view.video = "camera";
+  if (!document.querySelector(`#videoMenu [data-video="${view.video}"]`)) view.video = "transparent";
+  if (!COSTUMES.has(view.character)) view.character = "";
+  if (!document.querySelector(`#videoMenu [data-eyes="${view.eyes}"]`)) view.eyes = "simple";
   const v = shownVideo();
   $("camera").dataset.video = v;
   $("camera").classList.toggle("novideo", NO_VIDEO.has(v));
-  $("camera").classList.toggle("snowy", SNOWING.has(v));
+  $("camera").classList.toggle("faded", pauseDark && v === "transparent");
   applyCameraCrop();
-  for (const it of document.querySelectorAll("#linesMenu [data-style]")) it.setAttribute("aria-checked", it.dataset.style === view.style);
+ for (const it of document.querySelectorAll("#linesMenu [data-style]")) it.setAttribute("aria-checked", it.dataset.style === view.style);
+  const activeStyle = document.querySelector(`#linesMenu [data-style="${view.style}"]`);
+  if (activeStyle) {
+    const label = activeStyle.querySelector("span:last-child")?.firstChild?.textContent?.trim() || "Lines and Face Mesh";
+    $("linesBtn").firstChild.textContent = label + " ";
+  }
   for (const it of document.querySelectorAll("#videoMenu [data-video]")) it.setAttribute("aria-checked", it.dataset.video === shownVideo());
+  for (const it of document.querySelectorAll("#videoMenu [data-character]")) it.setAttribute("aria-checked", it.dataset.character === view.character);
+  for (const it of document.querySelectorAll("#videoMenu [data-eyes]")) it.setAttribute("aria-checked", it.dataset.eyes === view.eyes);
   for (const it of document.querySelectorAll("[data-show]")) it.setAttribute("aria-checked", !!view[it.dataset.show]);
-  try { localStorage.setItem("gesture-view", JSON.stringify(view)); } catch {}
+  P.viewChanged();
 }
 applyView();
 
-// Full-screen toggle: docks below lower-right of video normally, and over lower-right when full-screen
-const fsBtn = $("fsBtn"), camBox = $("camera"), camTools = $("camTools");
+// Full-screen toggle: in the tools under the video normally. In full screen, it's Exit full screen over the video's lower
+// right, beside a menu icon that shows those tools above them. Only what's in the video shows in full screen, so the tools
+// and their drop-downs move into it.
+const fsBtn = $("fsBtn"), camBox = $("camera"), camTools = $("camTools"), camFoot = $("cameraFoot");
+const fsBar = $("fsBar"), fsMenuBtn = $("fsMenuBtn"), camMenus = [$("linesMenu"), $("videoMenu")];
 const FS_ENTER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FS_EXIT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function showFsMenu(on) {
+  fsBar.classList.toggle("open", on);
+  fsMenuBtn.setAttribute("aria-expanded", on);
+  if (!on) for (const m of camMenus) { m.hidden = true; document.querySelector(`[aria-controls="${m.id}"]`).setAttribute("aria-expanded", "false"); }
+}
+fsMenuBtn.onclick = () => showFsMenu(!fsBar.classList.contains("open"));
 function syncFullscreenBtn() {
   const isFs = document.fullscreenElement === camBox;
+  showFsMenu(false);
   if (isFs) {
-    if (fsBtn.parentElement !== camBox) camBox.appendChild(fsBtn);
+    fsBar.prepend(camTools);
+    fsBar.querySelector(".fs-row").append(fsBtn);
+    camBox.append(...camMenus);
   } else {
-    if (fsBtn.parentElement !== camTools) camTools.appendChild(fsBtn);
+    camFoot.append(camTools);
+    camTools.append(fsBtn);
+    document.body.append(...camMenus);
   }
-  fsBtn.innerHTML = isFs ? FS_EXIT_ICON : FS_ENTER_ICON;
+  fsBtn.innerHTML = isFs ? FS_EXIT_ICON + "Exit full screen" : FS_ENTER_ICON;
   fsBtn.setAttribute("aria-pressed", isFs);
   fsBtn.setAttribute("aria-label", isFs ? "Exit full screen" : "Enter full screen");
 }
@@ -681,41 +389,24 @@ fsBtn.onclick = async () => {
   } catch (err) { console.error(err); }
 };
 document.addEventListener("fullscreenchange", syncFullscreenBtn);
-
-// Gesture guide tabs
-const tabs = [...document.querySelectorAll(".tab")];
-function selectTab(tab) {
-  for (const t of tabs) {
-    const on = t === tab;
-    t.setAttribute("aria-selected", on);
-    t.tabIndex = on ? 0 : -1;
-    $(t.getAttribute("aria-controls")).hidden = !on;
-  }
-}
-tabs.forEach((t, i) => {
-  t.onclick = () => selectTab(t);
-  t.onkeydown = e => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    if (step) { const next = tabs[(i + step + tabs.length) % tabs.length]; selectTab(next); next.focus(); }
-  };
-});
-selectTab(tabs[0]);
 </script>
 
 <script type="module">
-import { FilesetResolver, GestureRecognizer, PoseLandmarker, FaceLandmarker, DrawingUtils }
+import { FilesetResolver, GestureRecognizer, PoseLandmarker, FaceLandmarker }
   from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
 const MODELS = "https://storage.googleapis.com/mediapipe-models/";
 const video = $("cam"), canvas = $("overlay"), ctx = canvas.getContext("2d");
+let frameW = 640, frameH = 480;   // the camera image's size, which everything is drawn in (sizeOverlay)
 const backdrop = $("backdrop"), bctx = backdrop.getContext("2d");   // snow and drifting lights, behind the lines
-const ptrEl = $("cursor"), eyeEl = $("eyeCursor");
+// Defined before the saved settings are applied below, since a saved face close-up uses it while the page loads
+const clamp = (v, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 let paused = false, stopped = false, lastFrame = -1, frame = 0, aspect = 4 / 3, poses = [];
 // Pink pointer circle (hands) and blue eye circle (eyes and head)
-const ptr = { x: innerWidth / 2, y: innerHeight / 2, activeAt: -1e9, mode: "", anchor: null, movedAt: 0, flashUntil: 0 };
-const eye = { x: innerWidth / 2, y: innerHeight / 2, shown: false, anchor: null, movedAt: 0, flashUntil: 0 };
+const ptr = { x: WIN.innerWidth / 2, y: WIN.innerHeight / 2, activeAt: -1e9, mode: "", anchor: null, movedAt: 0, flashUntil: 0 };
+const eye = { x: WIN.innerWidth / 2, y: WIN.innerHeight / 2, shown: false, anchor: null, movedAt: 0, flashUntil: 0 };
 let ptrActive = false;
 let trail = [], coolUntil = 0, drag = null, zoomStart = null, pinching = false;
 const holds = {}, dancers = [];
@@ -723,110 +414,11 @@ const holds = {}, dancers = [];
 const hand = { hist: [], mBase: 0, iBase: 0, sBase: 0, armed: false, fold: null, dip: null, readyAt: 0, taps: [] };
 
 // ---------- Gesture guide: light up rows live ----------
-const rows = {};
-document.querySelectorAll(".gestures li").forEach(li => rows[li.dataset.g] = li);
 const ROW = { tiltL: "tilt", tiltR: "tilt" };     // several detectors can share one row
 let live = {};
 const mark = (g, p = 0) => { g = ROW[g] ?? g; live[g] = Math.max(live[g] ?? 0, p); };
-function flash(g) {
-  const li = rows[ROW[g] ?? g];
-  if (!li) return;
-  li.classList.remove("flash"); void li.offsetWidth; li.classList.add("flash");
-}
-function paintGuide() {
-  for (const [g, li] of Object.entries(rows)) {
-    li.classList.toggle("on", g in live);
-    li.style.setProperty("--p", live[g] ?? 0);
-  }
-  for (const t of tabs) t.classList.toggle("live", !!$(t.getAttribute("aria-controls")).querySelector("li.on"));
-  live = {};
-}
-
-// ---------- Face readout meters ----------
-// Where each gesture starts, as a position on its bar. Drag the marks to change them; they're saved in this browser.
-// The line on each bar is how far the bar must fill for that gesture to start.
-const CUTOFF_DEFAULTS = { eyeL: 0.5, eyeR: 0.5, mouth: 0.45, smile: 0.6, pucker: 0.6, brows: 0.425 };
-const cutoff = { ...CUTOFF_DEFAULTS };
-try {
-  const saved = JSON.parse(localStorage.getItem("gesture-cutoffs") || "{}");
-  for (const k in CUTOFF_DEFAULTS) if (typeof saved[k] === "number") cutoff[k] = saved[k];
-} catch {}
-const saveCutoffs = () => { try { localStorage.setItem("gesture-cutoffs", JSON.stringify(cutoff)); } catch {} };
-
-const METERS = [
-  ["eyeL", "Left eye closed"], ["eyeR", "Right eye closed"],
-  ["lookX", "Gaze left or right", true], ["lookY", "Gaze up or down", true],
-  ["mouth", "Mouth open (Scroll up with finger on nose)"], ["smile", "Smile"], ["pucker", "Pucker"], ["brows", "Eyebrows raised"],
-  ["turn", "Head turn", true], ["nodM", "Head up or down", true], ["tiltM", "Head tilt", true]
-];
-const meterBars = {};
-for (const [key, label, signed] of METERS) {
-  const m = document.createElement("div");
-  m.className = "meter";
-  const adjustable = key in CUTOFF_DEFAULTS;
-  m.innerHTML = `<span>${label}${adjustable ? "<em></em>" : ""}</span>
-    <div class="bar${signed ? " signed" : ""}${adjustable ? " adjustable" : ""}"><i></i>${adjustable
-      ? `<b class="mark" role="slider" tabindex="0" title="Drag to change where this gesture starts"
-           aria-label="${label}: where the gesture starts" aria-valuemin="5" aria-valuemax="95"></b>` : ""}</div>`;
-  $("meters").appendChild(m);
-  meterBars[key] = { el: m.querySelector(".bar"), signed, meter: m };
-  if (adjustable) makeAdjustable(key);
-}
-function placeMarks(key) {
-  const { el, meter } = meterBars[key];
-  const v = cutoff[key], mk = el.querySelector(".mark");
-  mk.style.left = v * 100 + "%";
-  mk.setAttribute("aria-valuenow", Math.round(v * 100));
-  mk.setAttribute("aria-valuetext", Math.round(v * 100) + "%");
-  meter.querySelector("em").textContent = Math.round(v * 100) + "%";
-}
-function makeAdjustable(key) {
-  const { el, meter } = meterBars[key];
-  const setFrom = x => {
-    const r = el.getBoundingClientRect();
-    cutoff[key] = clamp((x - r.left) / r.width, 0.05, 0.95);
-    placeMarks(key);
-  };
-  // Drag a mark, or press anywhere on the bar to move the mark there
-  el.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    meter.classList.add("adjusting");
-    setFrom(e.clientX);
-    const move = ev => setFrom(ev.clientX);
-    const up = () => {
-      meter.classList.remove("adjusting");
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      saveCutoffs();
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  });
-  // Keyboard: arrows move the mark by 1% (hold Shift for 5%)
-  el.addEventListener("keydown", e => {
-    const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
-    if (!dir) return;
-    e.preventDefault();
-    cutoff[key] = clamp(cutoff[key] + dir * (e.shiftKey ? 0.05 : 0.01), 0.05, 0.95);
-    placeMarks(key);
-    saveCutoffs();
-  });
-  placeMarks(key);
-}
-function setMeter(key, v) {
-  const { el, signed } = meterBars[key];
-  if (signed) {
-    v = Math.max(-1, Math.min(1, v));
-    el.style.setProperty("--l", 0.5 + Math.min(0, v) / 2);
-    el.style.setProperty("--w", Math.abs(v) / 2);
-  } else {
-    el.style.setProperty("--l", 0);
-    el.style.setProperty("--w", Math.max(0, Math.min(1, v)));
-  }
-}
+const flash = g => P.flash(ROW[g] ?? g);
+function paintGuide() { P.paintGuide(live); live = {}; }
 
 // ---------- State and controls ----------
 function setState(state, label) { $("state").dataset.state = state; $("state").textContent = label; }
@@ -876,130 +468,56 @@ function showMessage(title, text) {
   $("msgTitle").textContent = title; $("msgText").textContent = text; $("cameraMsg").hidden = false;
 }
 
-let faceOn = true, sensitivity = 1;
-function setFaceOn(v) {
-  faceOn = v;
-  $("faceToggle").setAttribute("aria-pressed", v);
-  $("faceToggle").textContent = v ? "Turn off" : "Turn on";
-  announce(v ? "Eye pointer on" : "Eye pointer off");
-  if (v) recenter();
-}
-$("faceToggle").onclick = () => setFaceOn(!faceOn);
-$("recenter").onclick = () => recenter();
-// Panel settings saved in this browser: eye-pointer sensitivity, background blur, and face close-up scale
-const SETTING_DEFAULTS = { sensitivity: 1, bgBlur: 0, faceZoom: 1 };
-const settings = { ...SETTING_DEFAULTS };
-try { Object.assign(settings, JSON.parse(localStorage.getItem("gesture-settings") || "{}")); } catch {}
+// Settings come from the panels: where each face gesture starts (cutoff), and the sliders (settings)
+const { cutoff, settings, setMeter, setFaceStatus } = P;
 const faceFocus = { x: 0.5, y: 0.45 };
+// The close-up: zoom z, shifted by x, y (shares of the view's size) to center the face, as far as the image's edges allow. The video and backdrop are scaled by CSS. The lines
+// and characters are drawn at that zoom instead (sizeOverlay), which keeps them sharp.
+const crop = { z: 1, x: 0, y: 0 };
+let lastDraw = null;
 applyCameraCrop = () => {
   const z = settings.faceZoom || 1;
-  const maxShift = (z - 1) / 2;
-  const tx = z > 1 ? clamp(0.5 - faceFocus.x, -maxShift, maxShift) * 100 : 0;
-  const ty = z > 1 ? clamp(0.5 - faceFocus.y, -maxShift, maxShift) * 100 : 0;
-  const flip = view.mirror ? "scaleX(-1) " : "";
-  $("mirror").style.transform = z > 1 ? `${flip}translate(${tx.toFixed(2)}%, ${ty.toFixed(2)}%) scale(${z})` : (view.mirror ? "scaleX(-1)" : "none");
+  const maxShift = (z - 1) / 2, was = `${crop.z} ${crop.x} ${crop.y}`;
+  crop.z = z;
+  crop.x = z > 1 ? clamp((0.5 - faceFocus.x) * z, -maxShift, maxShift) : 0;
+  crop.y = z > 1 ? clamp((0.5 - faceFocus.y) * z, -maxShift, maxShift) : 0;
+  const zoom = z > 1 ? `translate(${(crop.x * 100).toFixed(2)}%, ${(crop.y * 100).toFixed(2)}%) scale(${z})` : "";
+  video.style.transform = backdrop.style.transform = zoom;
+  $("mirror").style.transform = view.mirror ? "scaleX(-1)" : "none";
+  if (stopped && lastDraw && was !== `${crop.z} ${crop.x} ${crop.y}`) draw(...lastDraw);   // the last lines stay on screen, and follow the zoom
 };
 function applySettings() {
-  sensitivity = settings.sensitivity;
-  $("sens").value = settings.sensitivity;
-  $("bgBlur").value = settings.bgBlur;
-  $("bgBlurOut").textContent = settings.bgBlur + " px";
   $("camera").style.setProperty("--bg-blur", settings.bgBlur + "px");
-  $("faceZoom").value = settings.faceZoom;
-  $("faceZoomOut").textContent = settings.faceZoom.toFixed(1) + "x";
   applyCameraCrop();
-  try { localStorage.setItem("gesture-settings", JSON.stringify(settings)); } catch {}
 }
 applySettings();
-$("sens").oninput = e => { settings.sensitivity = +e.target.value; applySettings(); };
-$("bgBlur").oninput = e => { settings.bgBlur = +e.target.value; applySettings(); };
-$("faceZoom").oninput = e => { settings.faceZoom = +e.target.value; applySettings(); };
-$("restoreDefaults").onclick = () => {
-  Object.assign(cutoff, CUTOFF_DEFAULTS);
-  saveCutoffs();
-  for (const key in CUTOFF_DEFAULTS) placeMarks(key);
-  Object.assign(settings, SETTING_DEFAULTS);
-  faceFocus.x = 0.5; faceFocus.y = 0.45;
-  applySettings();
-  announce("Defaults restored");
-};
 
-// ---------- Click method menu ----------
-const METHODS = {
-  both: { icon: { index: "dip", middle: "dip" }, where: "At pink circle",
-    how: "Point with two fingers, then quickly dip both together and lift them. The click lands where your fingertips were just before they started to move." },
-  middle: { icon: { index: "up", middle: "dip" }, where: "At pink circle",
-    how: "Keep your index finger still and fold your middle finger down. The click lands where your index tip was just before the fold began." },
-  single: { icon: { index: "dip", middle: "fold" }, where: "Where you look",
-    how: "Point with your index finger alone and dip it. The click lands on the blue eye circle, or on the pink circle when your eyes aren't tracked. If that circle has sat still for 10 seconds (dashed outline), tap three times quickly." }
-};
-let clickMethod = "both";
-try { const saved = localStorage.getItem("gesture-click-method"); if (saved in METHODS) clickMethod = saved; } catch {}
-const clickItems = [...$("clickMenu").querySelectorAll("[role=menuitemradio]")];
-function setClickMethod(m, say = false) {
-  clickMethod = m;
-  for (const it of clickItems) it.setAttribute("aria-checked", it.dataset.method === m);
-  $("clickGlyph").innerHTML = handSVG(METHODS[m].icon);
-  $("clickHow").textContent = METHODS[m].how;
-  $("clickWhere").textContent = METHODS[m].where;
-  Object.assign(hand, { fold: null, dip: null, taps: [], armed: false });
-  try { localStorage.setItem("gesture-click-method", m); } catch {}
-  if (say) announce("Click method changed");
-}
-setClickMethod(clickMethod);
-
-// Drop-down menus. onPick returns true to keep the menu open (for checkboxes).
-const menus = [];
-function setupMenu(btn, menu, onPick) {
-  const items = () => [...menu.querySelectorAll("[role^=menuitem]")];
-  const close = refocus => {
-    if (menu.hidden) return;
-    menu.hidden = true;
-    btn.setAttribute("aria-expanded", "false");
-    if (refocus) btn.focus();
-  };
-  const open = () => {
-    menus.forEach(m => m.close(false));
-    menu.hidden = false;
-    const r = btn.getBoundingClientRect();
-    const fitsBelow = r.bottom + 6 + menu.offsetHeight <= innerHeight - 8;
-    menu.style.top = (fitsBelow ? r.bottom + 6 : Math.max(8, r.top - menu.offsetHeight - 6)) + "px";
-    menu.style.left = clamp(r.right - menu.offsetWidth, 8, innerWidth - menu.offsetWidth - 8) + "px";
-    btn.setAttribute("aria-expanded", "true");
-    (items().find(i => i.getAttribute("aria-checked") === "true") ?? items()[0]).focus();
-  };
-  btn.onclick = () => menu.hidden ? open() : close(true);
-  menu.addEventListener("click", e => {
-    const it = e.target.closest("[role^=menuitem]");
-    if (it && !onPick(it)) close(true);
-  });
-  menu.addEventListener("keydown", e => {
-    const list = items(), i = list.indexOf(document.activeElement);
-    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step) { e.preventDefault(); list[(i + step + list.length) % list.length].focus(); }
-    if (e.key === "Escape" || e.key === "Tab") close(true);
-  });
-  menus.push({ btn, menu, close });
-}
-document.addEventListener("pointerdown", e => {
-  for (const m of menus) if (!m.menu.contains(e.target) && !m.btn.contains(e.target)) m.close(false);
-});
-addEventListener("scroll", () => menus.forEach(m => m.close(false)), { passive: true });
-
-setupMenu($("clickMenuBtn"), $("clickMenu"), it => { setClickMethod(it.dataset.method, true); });
+// ---------- Menus ----------
+const { setupMenu } = MotionPanels;
 setupMenu($("linesBtn"), $("linesMenu"), it => {
   if (it.dataset.style) { view.style = it.dataset.style; applyView(); return false; }
   view[it.dataset.show] = !view[it.dataset.show]; applyView(); return true;
 });
 setupMenu($("videoBtn"), $("videoMenu"), it => {
   if (it.dataset.video) { view.video = it.dataset.video; pauseDark = false; applyView(); return false; }
+  if ("character" in it.dataset) { view.character = it.dataset.character; pauseDark = false; applyView(); return false; }
+  if (it.dataset.eyes) { view.eyes = it.dataset.eyes; applyView(); return false; }
   view.mirror = !view.mirror; applyView(); return true;
 });
+
+// What the panels call back
+P.engine = {
+  recenter: () => recenter(),
+  viewChanged: applyView,
+  settingsChanged: applySettings,
+  restored() { faceFocus.x = 0.5; faceFocus.y = 0.45; },
+  clickMethodChanged() { Object.assign(hand, { fold: null, dip: null, taps: [], armed: false }); },
+  ...(SURROUND ? {} : { announce })
+};
 
 // ---------- Geometry ----------
 const dist = (a, b) => Math.hypot((a.x - b.x) * aspect, a.y - b.y);
 const extended = (h, tip, pip) => dist(h[0], h[tip]) > dist(h[0], h[pip]) * 1.15;
-const clamp = (v, lo = -1, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 // Fires once after `active` has stayed true for `ms`, showing progress in the guide
 function held(name, active, now, ms = 1000) {
@@ -1025,7 +543,7 @@ function reversals(s, value, step, now, windowMs) {
 // Camera point (0-1) to screen pixels. The middle 60% of the image covers the whole window.
 function toScreen(p) {
   const map = v => Math.min(1, Math.max(0, (v - 0.2) / 0.6));
-  return { x: map(1 - p.x) * (innerWidth - 1), y: map(p.y) * (innerHeight - 1) };
+  return { x: map(1 - p.x) * (WIN.innerWidth - 1), y: map(p.y) * (WIN.innerHeight - 1) };
 }
 function holdPtr(now, mode = "") { ptr.activeAt = now; ptr.mode = mode; ptrActive = true; }
 function movePtr(t, now, mode = "") {
@@ -1042,23 +560,14 @@ const resting = (c, now) => now - c.movedAt > 10000;
 const singleTarget = now => eye.shown ? eye : ptrVisible(now) ? ptr : null;
 
 function paintCircles(now) {
-  const target = clickMethod === "single" ? singleTarget(now) : null;
-  ptrEl.style.display = ptrVisible(now) ? "block" : "none";
-  ptrEl.style.left = ptr.x + "px";
-  ptrEl.style.top = ptr.y + "px";
-  ptrEl.className = [ptr.mode, ptrActive ? "" : "idle", now < ptr.flashUntil ? "tapping" : "",
-                     target === ptr && resting(ptr, now) ? "rested" : ""].join(" ").trim();
-  eyeEl.style.display = eye.shown ? "block" : "none";
-  eyeEl.style.left = eye.x + "px";
-  eyeEl.style.top = eye.y + "px";
-  eyeEl.className = [now < eye.flashUntil ? "tapping" : "", target === eye && resting(eye, now) ? "rested" : ""].join(" ").trim();
+  const target = P.clickMethod === "single" ? singleTarget(now) : null;
+  P.paintCircle("ptr", ptrVisible(now), ptr.x, ptr.y,
+    [ptr.mode, ptrActive ? "" : "idle", now < ptr.flashUntil ? "tapping" : "",
+     target === ptr && resting(ptr, now) ? "rested" : ""].join(" ").trim());
+  P.paintCircle("eye", eye.shown, eye.x, eye.y,
+    [now < eye.flashUntil ? "tapping" : "", target === eye && resting(eye, now) ? "rested" : ""].join(" ").trim());
 }
 
-const CLICKABLE = "button, a, input, label, select, summary, [onclick], [role=tab], [role=menuitemradio]";
-function targetAt(x, y) {
-  const el = document.elementFromPoint(x, y);
-  return el?.closest(CLICKABLE) ?? el;
-}
 function press(t) {
   t.click();
   t.classList.add("pressed");
@@ -1066,30 +575,31 @@ function press(t) {
 }
 // Click whatever is under a circle and show a splash there
 function clickAt(c, kind, row) {
-  const t = targetAt(c.x, c.y);
-  if (t && t !== document.documentElement && t !== document.body) press(t);
+  const t = P.targetAt(c.x, c.y);
+  if (t) press(t);
   c.flashUntil = performance.now() + 180;
-  splash(c.x, c.y, kind);
+  P.splash(c.x, c.y, kind);
   if (row) flash(row);
   announce("Click");
 }
 
-// A real mouse, trackpad or keyboard click also clicks under both circles
+// A real mouse, trackpad or keyboard click also clicks under both circles, on this page but not on one around it
 function relay(done) {
   const now = performance.now();
   for (const [c, kind, on] of [[ptr, "ptr", ptrVisible(now)], [eye, "eye", eye.shown]]) {
     if (!on) continue;
-    const t = targetAt(c.x, c.y);
-    if (t && !done.has(t) && t !== document.documentElement && t !== document.body) { done.add(t); press(t); }
+    const t = P.targetAt(c.x, c.y);
+    if (t && !done.has(t)) { done.add(t); press(t); }
     c.flashUntil = now + 180;
-    splash(c.x, c.y, kind);
+    P.splash(c.x, c.y, kind);
   }
 }
 document.addEventListener("click", e => {
   // Ignore our own synthetic clicks and this page's settings controls
-  if (!e.isTrusted || e.target.closest?.("[data-local]")) return;
-  if (e.detail > 0) splash(e.clientX, e.clientY, "mouse");
-  relay(new Set([e.target.closest?.(CLICKABLE) ?? e.target]));
+  const on = e.composedPath()[0];   // inside a panel, what was clicked there
+  if (!e.isTrusted || on.closest?.("[data-local]")) return;
+  if (e.detail > 0) P.splash(e.clientX, e.clientY, "mouse");
+  relay(new Set([on.closest?.(P.CLICKABLE) ?? on]));
 });
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" && e.key !== " ") return;
@@ -1134,7 +644,7 @@ function pointAndClick(h, f, now) {
   // on the first frame after pointing, not only while two fingers are still up
   const fresh = hand.hist.length > 0 && now - hand.hist.at(-1).t < 150;
 
-  if (clickMethod === "both") {
+  if (P.clickMethod === "both") {
     // Two fingers move the pink circle from between the fingertips. Dipping both and lifting them clicks.
     const ri = hand.iBase ? f.iBend / hand.iBase : 1, rm = hand.mBase ? f.mBend / hand.mBase : 1;
     const down = Math.max(ri, rm);   // both have to move, so go by the one that moved least
@@ -1173,7 +683,7 @@ function pointAndClick(h, f, now) {
     return false;
   }
 
-  if (clickMethod === "middle") {
+  if (P.clickMethod === "middle") {
     // Two fingers move the pink circle from the index tip; folding the middle finger clicks
     const rm = hand.mBase ? f.mBend / hand.mBase : 1;
     if (!hand.fold && hand.armed && fresh && f.index && !f.ring && !f.pinky && rm < 0.85) {
@@ -1239,7 +749,7 @@ function handleHands(hands, gestures, now) {
   // Fist works while paused, so you can resume
   if (held("fist", name === "Closed_Fist", now)) setPaused(!paused);
   if (!h || paused) {
-    $("card").classList.remove("lifted");
+    P.dragCard()?.card.classList.remove("lifted");
     trail = []; drag = zoomStart = null; pinching = false;
     hand.fold = hand.dip = null; hand.hist = [];
     return;
@@ -1261,31 +771,30 @@ function handleHands(hands, gestures, now) {
   const palms = hands.filter(x => [8, 12, 16, 20].every(t => extended(x, t, t - 2)));
   if (palms.length === 2) {
     const gap = dist(palms[0][9], palms[1][9]);
-    zoomStart ??= { gap, zoom };
-    setZoom(zoomStart.zoom * gap / zoomStart.gap);
+    zoomStart ??= { gap, zoom: P.zoom };
+    P.setZoom(zoomStart.zoom * gap / zoomStart.gap);
     mark("zoom");
-    announce("Zoom " + Math.round(zoom * 100) + "%");
+    announce("Zoom " + Math.round(P.zoom * 100) + "%");
     trail = []; coolUntil = now + 800;
     return;
   }
   zoomStart = null;
 
   // Pinch and drag
-  const card = $("card");
+  const { card, field } = P.dragCard() ?? {};
   if (pinch) {
     const started = !pinching;
     pinching = true;
     if (started) Object.assign(ptr, toScreen(h[8]));   // jump to the fingers, then grab what is there
     movePtr(toScreen(h[8]), now, "grab");
     mark("pinch");
-    const r = card.getBoundingClientRect();
-    if (started && ptr.x >= r.left && ptr.x <= r.right && ptr.y >= r.top && ptr.y <= r.bottom)
+    const r = card?.getBoundingClientRect();
+    if (started && r && ptr.x >= r.left && ptr.x <= r.right && ptr.y >= r.top && ptr.y <= r.bottom)
       drag = { x: ptr.x, y: ptr.y, left: card.offsetLeft, top: card.offsetTop };
-    if (drag) {
-      const field = $("field");
+    if (drag && card) {
       const maxX = field.clientWidth - card.offsetWidth, maxY = field.clientHeight - card.offsetHeight;
-      card.style.left = clamp(drag.left + (ptr.x - drag.x) / zoom, 0, maxX) + "px";
-      card.style.top = clamp(drag.top + (ptr.y - drag.y) / zoom, 0, maxY) + "px";
+      card.style.left = clamp(drag.left + (ptr.x - drag.x) / P.zoom, 0, maxX) + "px";
+      card.style.top = clamp(drag.top + (ptr.y - drag.y) / P.zoom, 0, maxY) + "px";
       card.classList.add("lifted");
     }
     trail = []; hand.fold = hand.dip = null;
@@ -1293,14 +802,14 @@ function handleHands(hands, gestures, now) {
   }
   if (drag) announce("Dropped");
   drag = null; pinching = false;
-  card.classList.remove("lifted");
+  card?.classList.remove("lifted");
 
   if (pointAndClick(h, f, now)) { trail = []; return; }
 
   // Held poses
-  if (held("up", name === "Thumb_Up", now)) { react("👍", "Liked"); announce("Liked"); }
-  if (held("down", name === "Thumb_Down", now)) { react("👎", "Disliked"); announce("Disliked"); }
-  if (held("love", name === "ILoveYou", now)) announce(toggleTheme() ? "Dark mode" : "Light mode");
+  if (held("up", name === "Thumb_Up", now)) { P.react("👍", "Liked"); announce("Liked"); }
+  if (held("down", name === "Thumb_Down", now)) { P.react("👎", "Disliked"); announce("Disliked"); }
+  if (held("love", name === "ILoveYou", now)) announce(P.toggleTheme() ? "Dark mode" : "Light mode");
 
   // Open-hand swipes
   if (!open || now < coolUntil) { trail = []; return; }
@@ -1311,10 +820,10 @@ function handleHands(hands, gestures, now) {
   if (Math.abs(dx) > 0.22 && Math.abs(dx) > Math.abs(dy) * 1.5) dir = dx < 0 ? "left" : "right";
   else if (Math.abs(dy) > 0.2 && Math.abs(dy) > Math.abs(dx) * 1.5) dir = dy < 0 ? "up" : "down";
   if (!dir) return;
-  if (dir === "left") { turnPage(1); announce("Next page"); }
-  if (dir === "right") { turnPage(-1); announce("Previous page"); }
-  if (dir === "up") { scrollBy({ top: 400, behavior: "smooth" }); announce("Scroll down"); }
-  if (dir === "down") { scrollBy({ top: -400, behavior: "smooth" }); announce("Scroll up"); }
+  if (dir === "left") { P.turnPage(1); announce("Next page"); }
+  if (dir === "right") { P.turnPage(-1); announce("Previous page"); }
+  if (dir === "up") { WIN.scrollBy({ top: 400, behavior: "smooth" }); announce("Scroll down"); }
+  if (dir === "down") { WIN.scrollBy({ top: -400, behavior: "smooth" }); announce("Scroll up"); }
   flash(dir === "left" || dir === "right" ? "swipeX" : "swipeY");
   trail = []; coolUntil = now + 1000;
 }
@@ -1368,23 +877,24 @@ function eyebrowLift(f, s, now) {
   return face.browLift = lift;
 }
 
-function setFaceStatus(text) { if ($("faceStatus").textContent !== text) $("faceStatus").textContent = text; }
-
-function handleFace(result, now, hands = []) {
-  const f = result.faceLandmarks?.[0];
-  if (!f) {
-    eye.shown = false;
-    setFaceStatus(faceOn ? "No face in view" : "Eye pointer is off. Wink to turn it on.");
-    for (const [key] of METERS) setMeter(key, 0);
-    face.closedAt = 0;
-    return;
-  }
-  // Smoothly center face close-up crop on the active person's face center
+// Smoothly center the face close-up crop on the active person's face
+function followFace(f) {
+  if (!f) return;
   const cx = (f[10].x + f[152].x + f[234].x + f[454].x) / 4;
   const cy = (f[10].y + f[152].y + f[234].y + f[454].y) / 4;
   faceFocus.x += (cx - faceFocus.x) * 0.2;
   faceFocus.y += (cy - faceFocus.y) * 0.2;
   applyCameraCrop();
+}
+function handleFace(result, now, hands = []) {
+  const f = result.faceLandmarks?.[0];
+  if (!f) {
+    eye.shown = false;
+    setFaceStatus(P.faceOn ? "No face in view" : "Eye pointer is off. Wink to turn it on.");
+    for (const [key] of P.METERS) setMeter(key, 0);
+    face.closedAt = 0;
+    return;
+  }
 
   const shapes = {};
   for (const c of result.faceBlendshapes?.[0]?.categories ?? []) shapes[c.categoryName] = c.score;
@@ -1438,7 +948,7 @@ function handleFace(result, now, hands = []) {
 
   // Wink: one eye shut, the other open
   const wink = (blinkL > cutoff.eyeL + 0.05 && blinkR < cutoff.eyeR / 2) || (blinkR > cutoff.eyeR + 0.05 && blinkL < cutoff.eyeL / 2);
-  if (held("wink", wink, now, 450)) setFaceOn(!faceOn);
+  if (held("wink", wink, now, 450)) P.setFaceOn(!P.faceOn);
 
   // Mouth and eyebrows (ignored while talking)
   const mouthScroll = sustained("mouthOpen", !talking && jaw > cutoff.mouth && brows < cutoff.brows, now, 500);
@@ -1453,7 +963,7 @@ function handleFace(result, now, hands = []) {
     face.scrollRest += dir * (60 + 90 * clamp(amount, 0, 1)) * ease * dt / 1000;
     const step = Math.trunc(face.scrollRest);   // carry fractions so slow speeds stay smooth
     face.scrollRest -= step;
-    if (step) scrollBy(0, step);
+    if (step) WIN.scrollBy(0, step);
   };
   if (mouthScroll) {
     // A fingertip on your nose turns open-mouth scrolling around, so it goes up
@@ -1464,9 +974,9 @@ function handleFace(result, now, hands = []) {
   }
   else if (browScroll) { glide("brows", (brows - cutoff.brows) / Math.max(0.1, 0.95 - cutoff.brows), -1); announce("Scrolling up"); }
   else face.scrollRest = 0;
-  if (held("smile", !talking && smile > cutoff.smile, now, 800)) { react("😄", "Smiling"); announce("Smile!"); }
+  if (held("smile", !talking && smile > cutoff.smile, now, 800)) { P.react("😄", "Smiling"); announce("Smile!"); }
   if (held("pucker", !talking && pucker > cutoff.pucker && jaw < 0.3, now, 600)) {
-    react("😘", "Kiss"); burst(["❤️", "💕", "😘", "💗"], 30); announce("Mwah");
+    P.react("😘", "Kiss"); P.burst(["❤️", "💕", "😘", "💗"], 30); announce("Mwah");
   }
 
   // Head nod, shake and tilt
@@ -1476,18 +986,18 @@ function handleFace(result, now, hands = []) {
   if (shakes >= 2 && nods < 2) mark("shake", shakes / 3);
   if (now > face.headCool) {
     if (nods >= 3 && shakes < 2) {
-      react("👍", "Liked"); announce("Nod: liked"); flash("nod");
+      P.react("👍", "Liked"); announce("Nod: liked"); flash("nod");
       face.headCool = now + 1500; face.nod = {}; face.shake = {};
     } else if (shakes >= 3 && nods < 2) {
-      react("👎", "Disliked"); announce("Shake: disliked"); flash("shake");
+      P.react("👎", "Disliked"); announce("Shake: disliked"); flash("shake");
       face.headCool = now + 1500; face.nod = {}; face.shake = {};
     }
   }
-  if (held("tiltR", head.roll > 18, now, 500)) { turnPage(1); announce("Next page"); }
-  if (held("tiltL", head.roll < -18, now, 500)) { turnPage(-1); announce("Previous page"); }
+  if (held("tiltR", head.roll > 18, now, 500)) { P.turnPage(1); announce("Next page"); }
+  if (held("tiltL", head.roll < -18, now, 500)) { P.turnPage(-1); announce("Previous page"); }
 
   // Blue eye circle
-  if (!faceOn) { eye.shown = false; setFaceStatus("Eye pointer is off. Wink to turn it on."); return; }
+  if (!P.faceOn) { eye.shown = false; setFaceStatus("Eye pointer is off. Wink to turn it on."); return; }
   if (!face.neutral && !face.calib) recenter();
   if (face.calib) {
     eye.shown = false;
@@ -1498,7 +1008,7 @@ function handleFace(result, now, hands = []) {
       if (++c.n >= 15) {
         face.neutral = { yaw: c.yaw / c.n, pitch: c.pitch / c.n, gazeX: c.gazeX / c.n, gazeY: c.gazeY / c.n };
         face.calib = null;
-        eye.x = innerWidth / 2; eye.y = innerHeight / 2;
+        eye.x = WIN.innerWidth / 2; eye.y = WIN.innerHeight / 2;
         announce("Eye pointer centered");
       }
     }
@@ -1509,9 +1019,9 @@ function handleFace(result, now, hands = []) {
   eye.shown = true;
   if (now < face.freezeUntil) return;
   const n = face.neutral;
-  const u = clamp(((head.yaw - n.yaw) / 0.22 + (gazeX - n.gazeX) * 0.9) * sensitivity);
-  const v = clamp(((head.pitch - n.pitch) / 0.12 + (gazeY - n.gazeY) * 0.9) * sensitivity);
-  const tx = (0.5 + u / 2) * (innerWidth - 1), ty = (0.5 + v / 2) * (innerHeight - 1);
+  const u = clamp(((head.yaw - n.yaw) / 0.22 + (gazeX - n.gazeX) * 0.9) * settings.sensitivity);
+  const v = clamp(((head.pitch - n.pitch) / 0.12 + (gazeY - n.gazeY) * 0.9) * settings.sensitivity);
+  const tx = (0.5 + u / 2) * (WIN.innerWidth - 1), ty = (0.5 + v / 2) * (WIN.innerHeight - 1);
   // Heavier smoothing for small movements keeps the circle steady; big moves stay quick
   const jump = Math.hypot(tx - eye.x, ty - eye.y);
   const ease = jump > 150 ? 0.3 : jump > 40 ? 0.15 : 0.06;
@@ -1544,7 +1054,7 @@ function handleBodies(poses, now) {
         Math.abs(lw.y - ls.y) < width * 0.35 && Math.abs(rw.y - rs.y) < width * 0.35 &&
         Math.abs(lw.x - rw.x) > width * 2.4) tPose = true;
   });
-  if (held("tpose", tPose && !paused, now)) { reset(); announce("Reset"); }
+  if (held("tpose", tPose && !paused, now)) { P.reset(); announce("Reset"); }
   return overhead || tPose;
 }
 
@@ -1557,33 +1067,71 @@ const FACE_LINES = [
 ].flat();
 const IRIS_LINES = [FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS, FaceLandmarker.FACE_LANDMARKS_RIGHT_IRIS].flat();
 
-function draw(hands, poses, fr, now) {
-  const faces = fr.faceLandmarks ?? [];
-  const pen = new DrawingUtils(ctx);
+// Gives the canvas a pixel for each of the screen's, and sets it to draw in the camera image's pixels at the close-up's
+// zoom. It covers the view as the video does (object-fit), so an image pixel is cover CSS pixels wide.
+const MAX_OVERLAY = 2560;   // pixels across, for speed on large screens
+function sizeOverlay() {
+  const w = canvas.clientWidth || frameW, h = canvas.clientHeight || frameH, cover = Math.max(w / frameW, h / frameH);
+  const across = Math.round(clamp(frameW * cover * (devicePixelRatio || 1), frameW, MAX_OVERLAY));
+  if (canvas.width !== across) { canvas.width = across; canvas.height = Math.round(across * frameH / frameW); }
+  const k = across / frameW, { z, x, y } = crop;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(k * z, 0, 0, k * z, k * (frameW * (1 - z) / 2 + x * w / cover), k * (frameH * (1 - z) / 2 + y * h / cover));
+}
+// Lines between a tracker's points, and dots on them. Close up they get thicker more slowly than the face gets larger.
+function connect(points, pairs, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width / Math.sqrt(crop.z);
+  for (const { start, end } of pairs) {
+    const a = points[start], b = points[end];
+    if (!a || !b) continue;
+    ctx.beginPath();
+    ctx.moveTo(a.x * frameW, a.y * frameH); ctx.lineTo(b.x * frameW, b.y * frameH);
+    ctx.stroke();
+  }
+}
+function dot(points, radius, fill, outline) {
+  const thin = 1 / Math.sqrt(crop.z);
+  ctx.fillStyle = fill;
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = 2 * thin; }
+  for (const p of points) {
+    ctx.beginPath(); ctx.arc(p.x * frameW, p.y * frameH, radius * thin, 0, Math.PI * 2);
+    ctx.fill(); if (outline) ctx.stroke();
+  }
+}
+
+function draw(hands, poses, fr, now) {
+  lastDraw = [hands, poses, fr, now];
+  const faces = fr.faceLandmarks ?? [];
+  sizeOverlay();
   const shown = shownVideo(), t = calm ? 0 : now / 1000;
   bctx.clearRect(0, 0, backdrop.width, backdrop.height);
-  if (SNOWING.has(shown)) drawSnow(t);
+  if (shown === "snow") drawSnow(t);
   if (shown === "relax") drawRelax(t);
-  if (COSTUMES.has(shown)) drawCharacter(shown, faces[0], fr.faceBlendshapes?.[0], hands);
+  const character = shownCharacter();
+  if (character) drawCharacter(character, faces[0], fr.faceBlendshapes?.[0], hands, poses, now);
+  // Deeper colors where the lines are over a light page
+  const onLight = shown === "transparent" && !EMBEDDED && !document.documentElement.classList.contains("dark");
+  const ink = onLight ? { body: "#3352F5", mesh: "#A8740073", face: "#A87400", iris: "#1F1B3D", cloud: "#A87400" }
+    : { body: "#8098FF", mesh: "#FFC94A59", face: "#FFC94ACC", iris: "#FFFFFF", cloud: "#FFC94A" };
   const st = view.style;
   const lines = st === "both" || st === "lines" || st === "mesh", dots = st === "both" || st === "dots";
   if (st !== "off") {
     if (view.body) for (const p of poses) {
-      if (lines) pen.drawConnectors(p, BODY_LINES, { color: "#8098FF", lineWidth: 4 });
-      if (dots) pen.drawLandmarks(p.slice(11), { color: "#FFFFFF", fillColor: "#3352F5", radius: 4, lineWidth: 2 });
+      if (lines) connect(p, BODY_LINES, ink.body, 4);
+      if (dots) dot(p.slice(11), 4, "#3352F5", "#FFFFFF");
     }
     if (view.face) for (const f of faces) {
-      if (st === "mesh") pen.drawConnectors(f, FaceLandmarker.FACE_LANDMARKS_TESSELATION, { color: "#FFC94A59", lineWidth: 1 });
+      if (st === "mesh") connect(f, FaceLandmarker.FACE_LANDMARKS_TESSELATION, ink.mesh, 1);
       if (lines) {
-        pen.drawConnectors(f, FACE_LINES, { color: "#FFC94ACC", lineWidth: 2 });
-        pen.drawConnectors(f, IRIS_LINES, { color: "#FFFFFF", lineWidth: 2 });
+        connect(f, FACE_LINES, ink.face, 2);
+        connect(f, IRIS_LINES, ink.iris, 2);
       }
-      if (st === "dots") pen.drawLandmarks(f, { color: "#FFC94A", fillColor: "#FFC94A", radius: 1.2, lineWidth: 0 });
+      if (st === "dots") dot(f, 1.2, ink.cloud);
     }
     if (view.hands) for (const h of hands) {
-      if (lines) pen.drawConnectors(h, GestureRecognizer.HAND_CONNECTIONS, { color: "#F2367A", lineWidth: 4 });
-      if (dots) pen.drawLandmarks(h, { color: "#FFFFFF", fillColor: "#F2367A", radius: 3, lineWidth: 2 });
+      if (lines) connect(h, GestureRecognizer.HAND_CONNECTIONS, "#F2367A", 4);
+      if (dots) dot(h, 3, "#F2367A", "#FFFFFF");
     }
   }
   if (view.trails) drawTrails(hands, now);
@@ -1592,7 +1140,7 @@ function draw(hands, poses, fr, now) {
 // Fading streaks behind each index fingertip
 const trails = [];
 function drawTrails(hands, now) {
-  hands.forEach((h, i) => (trails[i] ??= []).push({ x: h[8].x * canvas.width, y: h[8].y * canvas.height, t: now }));
+  hands.forEach((h, i) => (trails[i] ??= []).push({ x: h[8].x * frameW, y: h[8].y * frameH, t: now }));
   ctx.lineCap = "round";
   for (const tr of trails) {
     while (tr.length && now - tr[0].t > 700) tr.shift();
@@ -1626,7 +1174,7 @@ function faceRig(f, blend) {
   const sh = {};
   for (const c of blend?.categories ?? []) sh[c.categoryName] = c.score;
   const g = n => sh[n] ?? 0;
-  const W = canvas.width, H = canvas.height;
+  const W = frameW, H = frameH;
   const P = i => ({ x: f[i].x * W, y: f[i].y * H });
   const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -1641,31 +1189,96 @@ function faceRig(f, blend) {
     blinkR: g("eyeBlinkRight"), blinkL: g("eyeBlinkLeft"),
     brows: g("browInnerUp"), jaw: g("jawOpen"), pucker: g("mouthPucker"),
     smile: (g("mouthSmileLeft") + g("mouthSmileRight")) / 2,
-    // Gaze in camera-image directions
-    gx: -(g("eyeLookInLeft") + g("eyeLookOutRight") - g("eyeLookOutLeft") - g("eyeLookInRight")) / 2,
-    gy: (g("eyeLookDownLeft") + g("eyeLookDownRight") - g("eyeLookUpLeft") - g("eyeLookUpRight")) / 2
+    ...characterGaze(g)
   };
 }
 
-// Eyes that blink with yours and look where you look
-function drawEyes(r, { size = 0.085, color = INK, ring = null } = {}) {
-  for (const [e, blink] of [[r.eR, r.blinkR], [r.eL, r.blinkL]]) {
-    const s = r.w * size, open = Math.max(0, 1 - blink * 1.15);
-    if (ring) ellipse(e.x, e.y, s * 1.25, s * 1.4 * Math.max(open, 0.25), ring, false);
+// Where the character looks, -1 to 1 each way in camera-image directions. It's measured from your gaze when
+// the eye pointer was centered, so looking at the middle of the screen looks straight ahead.
+const gaze = { x: 0, y: 0, at: 0 };
+function characterGaze(g) {
+  const now = performance.now(), N = face.neutral ?? { gazeX: 0, gazeY: 0 };
+  // The reading jumps while your eyes are shut, so hold the last one
+  if (Math.min(g("eyeBlinkLeft"), g("eyeBlinkRight")) < 0.55) {
+    const right = (g("eyeLookInLeft") + g("eyeLookOutRight") - g("eyeLookOutLeft") - g("eyeLookInRight")) / 2;
+    const down = (g("eyeLookDownLeft") + g("eyeLookDownRight") - g("eyeLookUpLeft") - g("eyeLookUpRight")) / 2;
+    const ease = 1 - Math.exp(-(now - gaze.at) / 70);   // steadies small jitters at any frame rate
+    gaze.x += (clamp(-(right - N.gazeX) * 2) - gaze.x) * ease;
+    gaze.y += (clamp((down - N.gazeY) * 2) - gaze.y) * ease;
+  }
+  gaze.at = now;
+  return { gx: gaze.x, gy: gaze.y };
+}
+
+// The styles of open eye in the Video menu. Each is drawn around 0,0 at size s, looking toward gx, gy (-1 to 1).
+const EYES = {
+  // A dark circle with two dots of light
+  simple({ s, open, gx, gy, color, ring }) {
+    if (ring) ellipse(0, 0, s * 1.3, s * 1.45 * Math.max(open, 0.25), ring, false);
+    const x = gx * s * 0.42, y = gy * s * 0.36;
+    ellipse(x, y, s * 0.88, s * 1.12 * open, color, false);
+    const dx = x + gx * s * 0.16, dy = y + gy * s * 0.16 * open;   // the dots lead the way
+    ellipse(dx - s * 0.28, dy - s * 0.38 * open, s * 0.3, s * 0.3 * open, "#FFFFFF", false);
+    ellipse(dx + s * 0.22, dy + s * 0.22 * open, s * 0.13, s * 0.13 * open, "#FFFFFFCC", false);
+  },
+  // Whites with pupils that roll across them, partly under the eyelids at the edges
+  googly({ s, open, gx, gy, color, lw }) {
+    const white = () => { ctx.beginPath(); ctx.ellipse(0, 0, s * 1.22, s * 1.3 * open, 0, 0, Math.PI * 2); };
+    const x = gx * s * 0.6, y = gy * s * 0.62;
+    white(); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+    ctx.save(); ctx.clip();
+    ellipse(x, y, s * 0.74, s * 0.82, color, false);
+    ellipse(x - s * 0.24, y - s * 0.28, s * 0.24, s * 0.24, "#FFFFFF", false);
+    ellipse(x + s * 0.2, y + s * 0.2, s * 0.11, s * 0.11, "#FFFFFFCC", false);
+    ctx.restore();
+    white(); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
+  },
+  // Almond shaped and green, with lashes that sweep up at the outer corners
+  elf({ s, open, gx, gy, color, lw, side }) {
+    const lid = () => { ctx.moveTo(-side * s * 1.2, s * 0.3); ctx.bezierCurveTo(-side * s * 0.75, -s * 1.3 * open, side * s * 0.65, -s * 1.5 * open, side * s * 1.4, -s * 0.42); };
+    const almond = () => { ctx.beginPath(); lid(); ctx.bezierCurveTo(side * s * 0.95, s * 1.0 * open, -side * s * 0.5, s * 1.25 * open, -side * s * 1.2, s * 0.3); ctx.closePath(); };
+    const x = gx * s * 0.58, y = gy * s * 0.42 - s * 0.06;
+    almond(); ctx.fillStyle = "#FFFFFF"; ctx.fill();
+    ctx.save(); ctx.clip();
+    ellipse(x, y, s * 0.74, s * 0.8, "#17603F", false);
+    ellipse(x, y, s * 0.62, s * 0.68, "#35B374", false);
+    ellipse(x, y + s * 0.24, s * 0.42, s * 0.34, "#8BE0A8", false);
+    ellipse(x, y, s * 0.32, s * 0.42, INK, false);
+    ellipse(x - s * 0.22, y - s * 0.26, s * 0.19, s * 0.19, "#FFFFFF", false);
+    ctx.restore();
+    almond(); ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
+    ctx.beginPath(); lid(); ctx.lineTo(side * s * 1.8, -s * 0.85);
+    ctx.lineWidth = lw * 2.4; ctx.lineCap = ctx.lineJoin = "round"; ctx.stroke();
+  }
+};
+
+// Eyes that blink with yours, look where you look, and show expressive brows
+function drawEyes(r, { size = 0.085, color = INK, ring = null, browColor = null } = {}) {
+  for (const [e, blink, side] of [[r.eR, r.blinkR, -1], [r.eL, r.blinkL, 1]]) {
+    // Looking down lowers your eyelids a little, which isn't a blink, so allow for it less as they close
+    const s = r.w * size, open = clamp(1 - (blink - Math.max(0, r.gy) * 0.2 * (1 - blink)) * 1.15, 0, 1);
     if (open < 0.2) {
-      line([[e.x - s * 0.75, e.y], [e.x, e.y + s * 0.35], [e.x + s * 0.75, e.y]], color, Math.max(2, r.w * 0.018));
+      if (ring && view.eyes === "simple") ellipse(e.x, e.y, s * 1.3, s * 0.36, ring, false);
+      line([[e.x - s * 0.78, e.y], [e.x, e.y + s * 0.36], [e.x + s * 0.78, e.y]], color, Math.max(2, r.w * 0.018));
     } else {
-      const ex = e.x + r.gx * s * 0.6, ey = e.y + r.gy * s * 0.5;
-      ellipse(ex, ey, s * 0.85, s * 1.1 * open, color, false);
-      ellipse(ex - s * 0.28, ey - s * 0.4 * open, s * 0.28, s * 0.28 * open, "#FFFFFF", false);
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      EYES[view.eyes]({ s, open, gx: r.gx, gy: r.gy, color, ring, side, lw: Math.max(1, r.w * 0.009) });
+      ctx.restore();
+    }
+    if (browColor) {
+      const by = e.y - s * (1.55 + 0.55 * r.brows);
+      line([[e.x - s * 0.85, by + s * 0.12], [e.x, by - s * 0.1], [e.x + s * 0.85, by + s * 0.12]], browColor, Math.max(2, r.w * 0.016));
     }
   }
 }
+
 // A mouth that opens, puckers and smiles with yours
 function drawMouth(r, x, y, width, { color = INK, inside = "#5A2240", stroke = 0.016 } = {}) {
   const lw = Math.max(2, r.w * stroke);
   if (r.jaw > 0.12) {
-    ellipse(x, y + r.h * 0.12 * r.jaw, width * 0.7, r.h * 0.15 * r.jaw + 2, inside, false);
+    ellipse(x, y + r.h * 0.12 * r.jaw, width * 0.72, r.h * 0.16 * r.jaw + 2, inside, false);
+    ellipse(x, y + r.h * 0.19 * r.jaw, width * 0.42, r.h * 0.06 * r.jaw + 1, "#E86A8E", false);
   } else if (r.pucker > 0.5) {
     ctx.beginPath(); ctx.arc(x, y, width * 0.25, 0, Math.PI * 2);
     ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.stroke();
@@ -1673,22 +1286,277 @@ function drawMouth(r, x, y, width, { color = INK, inside = "#5A2240", stroke = 0
     const curl = r.smile * r.h * 0.07;
     ctx.beginPath();
     ctx.moveTo(x - width, y - curl);
-    ctx.quadraticCurveTo(x, y + width * 0.45 + curl * 0.6, x + width, y - curl);
+    ctx.quadraticCurveTo(x, y + width * 0.48 + curl * 0.6, x + width, y - curl);
     ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = "round"; ctx.stroke();
   }
 }
-function cheeks(r, y, color, alpha = 0.15) {
-  ctx.globalAlpha = alpha + 0.5 * r.smile;
-  for (const side of [-1, 1]) ellipse(side * r.w * 0.34, y, r.w * 0.11, r.w * 0.07, color, false);
+
+function cheeks(r, y, color, alpha = 0.16) {
+  ctx.globalAlpha = alpha + 0.45 * r.smile;
+  for (const side of [-1, 1]) ellipse(side * r.w * 0.34, y, r.w * 0.115, r.w * 0.072, color, false);
   ctx.globalAlpha = 1;
 }
+
 // A soft round head that doesn't stretch with a long face
 const head = r => ({ rx: r.w * 0.6, ry: Math.min(r.h * 0.56, r.w * 0.66), y: r.h * 0.04 });
 
+// ---------- Character bodies ----------
+// The body follows your shoulders, elbows, wrists and hips from the pose tracker, so the head can move on its own.
+const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24];   // nose, shoulders, elbows, wrists, hips (left, then right)
+const mix = (a, b, k) => a + (b - a) * k;
+const mixPt = (a, b, k) => ({ x: mix(a.x, b.x, k), y: mix(a.y, b.y, k) });
+const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const sureness = j => clamp((j.v - 0.25) / 0.4, 0, 1);   // how far to trust a joint that may be out of view
+const tracked = { pts: null, at: 0, seen: -1e9 };
+
+// Finds the pose that belongs to the face (r) and eases toward it, since poses update less often than the face
+function trackBody(poses, r, now) {
+  const W = frameW, H = frameH, old = tracked.pts;
+  const nose = p => ({ x: p[0].x * W, y: p[0].y * H });
+  const near = r ? r.c : old?.[0];
+  let pose = null, best = r ? r.w * 1.5 : Infinity;
+  for (const p of poses) {
+    const d = near ? gap(nose(p), near) : 0;
+    if (d < best) { best = d; pose = p; }
+  }
+  let goal = null;
+  if (pose) {
+    tracked.seen = now;
+    goal = {};
+    for (const j of JOINTS) goal[j] = { x: pose[j].x * W, y: pose[j].y * H, z: (pose[j].z ?? 0) * W, v: pose[j].visibility ?? 1 };
+  } else if (now - tracked.seen > 1000 || !old) {
+    if (!r) return tracked.pts = null;
+    // No body found, such as when only your face is in view: place shoulders below the face, staying upright
+    goal = {};
+    for (const j of JOINTS) {
+      const side = j % 2 ? 1 : -1;
+      goal[j] = { x: r.c.x + side * r.w * 1.2, y: r.c.y + r.h * 1.05, z: 0, v: j === 11 || j === 12 ? 1 : 0 };
+    }
+    goal[0] = { ...r.c, z: 0, v: 1 };
+  }
+  if (goal) {
+    const fresh = !old || now - tracked.at > 500 || gap(old[11], goal[11]) > gap(goal[11], goal[12]) * 1.5;
+    const k = fresh ? 1 : 1 - Math.exp(-(now - tracked.at) / 70);
+    tracked.pts = {};
+    for (const j of JOINTS) {
+      const a = fresh ? goal[j] : old[j], b = goal[j];
+      tracked.pts[j] = { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), v: mix(a.v, b.v, k) };
+    }
+  }
+  tracked.at = now;
+  return tracked.pts;
+}
+
+// Where an unseen elbow would be, from the lengths of the upper arm and forearm. It bends down and outward.
+function guessElbow(shoulder, wrist, upper, fore, side) {
+  const d = Math.max(gap(shoulder, wrist), 1);
+  const ux = (wrist.x - shoulder.x) / d, uy = (wrist.y - shoulder.y) / d;
+  if (d >= upper + fore) return mixPt(shoulder, wrist, upper / (upper + fore));
+  const along = clamp((upper * upper - fore * fore + d * d) / (2 * d), -upper, upper);
+  const out = Math.sqrt(upper * upper - along * along);
+  const at = s => ({ x: shoulder.x + ux * along - uy * out * s, y: shoulder.y + uy * along + ux * out * s });
+  const [a, b] = [at(1), at(-1)], low = p => p.y + side * p.x * 0.6;
+  return low(a) > low(b) ? a : b;
+}
+
+// A relaxed hand in line with the forearm, for when the hand tracker can't see yours. Same 21 points as a real one.
+const REST_HAND = [[0, 0], [-.3, -.2], [-.5, -.45], [-.6, -.65], [-.68, -.85], [-.25, -.97], [-.28, -1.35], [-.3, -1.58], [-.32, -1.8],
+  [0, -1], [0, -1.42], [0, -1.68], [0, -1.9], [.2, -.93], [.23, -1.3], [.25, -1.52], [.26, -1.7], [.38, -.82], [.44, -1.1], [.47, -1.26], [.5, -1.4]];
+function restHand(elbow, wrist, size, side) {
+  const a = Math.atan2(wrist.x - elbow.x, -(wrist.y - elbow.y)), cos = Math.cos(a) * size, sin = Math.sin(a) * size;
+  return REST_HAND.map(([x, y]) => ({ x: (wrist.x + x * side * cos - y * sin) / frameW, y: (wrist.y + x * side * sin + y * cos) / frameH }));
+}
+
+// Picks a thickness between the slimmest and widest body, from the Body size slider.
+// The curve keeps the middle of the slider on the slim side.
+const build = (slim, wide) => mix(slim, wide, clamp(settings.bodySize - 0.5, 0, 1) ** 1.6);
+
+// Measures the body once per frame: a frame centred between the shoulders, and both arms down to the hands
+function bodyRig(pts, hands) {
+  const W = frameW, H = frameH;
+  const ids = pts[12].x <= pts[11].x ? [12, 11] : [11, 12];   // left of the image first
+  const [a, b] = ids.map(i => pts[i]);
+  const flat = gap(a, b), S = Math.max(40, Math.hypot(flat, a.z - b.z));   // S stays the same as you turn sideways
+  const tilt = Math.atan2(b.y - a.y, Math.max(b.x - a.x, S * 0.5));
+  const o = mixPt(a, b, 0.5), hips = mixPt(pts[23], pts[24], 0.5);
+  // The spine points at the hips when they're in view, and otherwise leans a little with the shoulders
+  const k = Math.min(sureness(pts[23]), sureness(pts[24]));
+  const toHips = clamp(Math.atan2(o.x - hips.x, Math.max(hips.y - o.y, 1)), tilt - 0.7, tilt + 0.7);
+  const lean = mix(tilt * 0.4, toHips, k);
+  const len = mix(S * 1.4, clamp(gap(o, hips), S * 0.8, S * 1.9), k);
+  const down = { x: -Math.sin(lean), y: Math.cos(lean) };
+
+  const arms = ids.map((i, n) => {
+    const side = n ? 1 : -1, shoulder = pts[i], w = pts[i + 4];
+    const rest = { x: shoulder.x + down.x * S * 1.45 + side * S * 0.2, y: shoulder.y + down.y * S * 1.45 };
+    return { side, shoulder, joint: pts[i + 2], sure: sureness(w), wrist: mixPt(rest, w, sureness(w)), hand: null };
+  });
+  // Give each tracked hand to the arm whose wrist is closest
+  const pairs = [];
+  hands.forEach(hand => {
+    const at = { x: hand[0].x * W, y: hand[0].y * H };
+    for (const arm of arms) pairs.push({ hand, at, arm, d: gap(at, arm.wrist) });
+  });
+  const taken = new Set();
+  for (const { hand, at, arm, d } of pairs.sort((x, y) => x.d - y.d)) {
+    if (arm.hand || taken.has(hand) || d > S * mix(2.6, 1.3, arm.sure)) continue;
+    arm.hand = hand; arm.wrist = at; taken.add(hand);
+  }
+  for (const arm of arms) {
+    arm.elbow = mixPt(guessElbow(arm.shoulder, arm.wrist, S * 0.85, S * 0.75, arm.side), arm.joint, sureness(arm.joint));
+    arm.hand ??= restHand(arm.elbow, arm.wrist, S * 0.25, arm.side);
+    arm.handSize = handFrame(arm.hand).size;
+    arm.shoulder = mixPt(o, arm.shoulder, build(0.72, 1));   // slimmer bodies have narrower shoulders
+  }
+  const half = Math.max(flat, S * 0.5) / 2 * build(0.72, 1) + S * build(-0.02, 0.13);
+  return { S, o, tilt, lean, len, half, waist: half * build(0.64, 0.84), hip: half * build(0.76, 0.9), arms, loose: hands.filter(h => !taken.has(h)) };
+}
+
+// A rounded limb through several points, with its own thickness at each
+function limb(points, radii, color, grow = 0) {
+  points.forEach((p, i) => {
+    const ra = radii[i] + grow;
+    ellipse(p.x, p.y, ra, ra, color, false);
+    const q = points[i + 1];
+    if (!q) return;
+    const rb = radii[i + 1] + grow, d = gap(p, q) || 1, nx = -(q.y - p.y) / d, ny = (q.x - p.x) / d;
+    ctx.beginPath();
+    ctx.moveTo(p.x + nx * ra, p.y + ny * ra); ctx.lineTo(q.x + nx * rb, q.y + ny * rb);
+    ctx.lineTo(q.x - nx * rb, q.y - ny * rb); ctx.lineTo(p.x - nx * ra, p.y - ny * ra);
+    ctx.closePath(); ctx.fill();
+  });
+}
+
+// Torso from the neck to the hips. `paint` draws details that stay inside its outline.
+function drawTorso(b, { fill, outline = null, collar = null }, paint) {
+  const { S, len, half: bw, waist, hip } = b, top = -S * 0.2, neck = S * build(0.11, 0.2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-neck, top);
+  ctx.quadraticCurveTo(-bw, top + S * 0.04, -bw, S * 0.2);
+  ctx.quadraticCurveTo(-waist, len * 0.55, -hip, len);
+  ctx.quadraticCurveTo(0, len + S * 0.18, hip, len);
+  ctx.quadraticCurveTo(waist, len * 0.55, bw, S * 0.2);
+  ctx.quadraticCurveTo(bw, top + S * 0.04, neck, top);
+  ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = Math.max(2, S * 0.016); ctx.stroke(); }
+  ctx.clip();
+  paint?.({ top, bw });
+  ctx.restore();
+  if (collar) ellipse(0, top + S * 0.03, neck * 1.35, S * 0.09, collar, false);
+}
+function belt(b, bw, color) {
+  const { S, len } = b, y = len * 0.68;
+  ctx.fillStyle = color; ctx.fillRect(-bw, y, bw * 2, S * 0.13);
+  ctx.strokeStyle = "#F4C430"; ctx.lineWidth = Math.max(3, S * 0.026);
+  ctx.strokeRect(-S * 0.11, y - S * 0.025, S * 0.22, S * 0.18);
+}
+
+// Drawn with the origin between the shoulders, x along the shoulders and y down the spine
+const BODY = {
+  // Cozy pastel sweater with pocket & buttons
+  rabbit(b) {
+    const { S, len } = b, pocket = b.waist * 0.62;
+    drawTorso(b, { fill: "#7C9EFF", outline: "#5B7CE0", collar: "#DCE6FF" }, () => {
+      ctx.fillStyle = "#5B7CE0";
+      ctx.beginPath(); ctx.roundRect(-pocket, len * 0.55, pocket * 2, len * 0.28, S * 0.06); ctx.fill();
+      for (const k of [0.14, 0.28, 0.42]) ellipse(0, len * k, S * 0.025, S * 0.025, "#FFFFFF", false);
+    });
+  },
+  // Red suit, white fur trim, black belt & gold buckle
+  santa(b) {
+    drawTorso(b, { fill: "#D7263D", collar: "#FFFFFF" }, ({ top, bw }) => {
+      ctx.fillStyle = "#FFFFFF"; ctx.fillRect(-b.S * 0.06, top, b.S * 0.12, b.len * 1.3);
+      ctx.fillRect(-bw, b.len * 0.97, bw * 2, b.S * 0.2);
+      belt(b, bw, "#1F1B3D");
+    });
+  },
+  // Cream chest patch, festive red collar & jingle bell
+  reindeer(b) {
+    const { S, len } = b;
+    drawTorso(b, { fill: "#8C5E3C", outline: "#6E472B" }, () => ellipse(0, len * 0.6, b.waist * 0.72, len * 0.46, "#E3C29F", false));
+    ctx.fillStyle = "#D7263D";
+    const strap = S * build(0.18, 0.29);
+    ctx.beginPath(); ctx.roundRect(-strap, -S * 0.24, strap * 2, S * 0.14, S * 0.07); ctx.fill();
+    ellipse(0, -S * 0.05, S * 0.07, S * 0.07, "#F4C430", false);
+    line([[-S * 0.035, -S * 0.03], [S * 0.035, -S * 0.03]], "#8A6A00", Math.max(1.5, S * 0.01));
+  },
+  // Two snowballs with coal buttons, and a scarf
+  snowman(b) {
+    const { S, len, half } = b, bw = half * build(0.8, 1), tall = S * build(0.44, 0.58);
+    const under = Math.max(S * 0.4, len - S * 0.36 - tall * 0.72);   // the lower ball always meets the upper one
+    const scarf = S * build(0.22, 0.32);
+    ctx.strokeStyle = "#D5E2F3"; ctx.lineWidth = Math.max(2, S * 0.016);
+    ellipse(0, len, bw * 1.15, under, "#FBFDFF", true);
+    ellipse(0, S * 0.36, bw, tall, "#FBFDFF", true);
+    for (const k of [0.18, 0.4, 0.62]) ellipse(0, S * k, S * 0.034, S * 0.034, "#22222A", false);
+    ctx.fillStyle = "#C8283A";
+    ctx.beginPath(); ctx.roundRect(scarf * 0.3, -S * 0.2, S * 0.14, S * 0.5, S * 0.04); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-scarf, -S * 0.27, scarf * 2, S * 0.16, S * 0.08); ctx.fill();
+  },
+  // Green tunic with red collar & gold-buckled belt
+  elf(b) {
+    drawTorso(b, { fill: "#2E8B57", outline: "#1F6B42", collar: "#C8283A" }, ({ bw }) => belt(b, bw, "#4A2C18"));
+  },
+  // Icing zigzag trim, gumdrop buttons & red bow tie
+  gingerbread(b) {
+    const { S, len } = b;
+    drawTorso(b, { fill: "#C27A43", outline: "#9C5A2B" }, ({ bw }) => {
+      const zig = [];
+      for (let i = 0; i <= 10; i++) zig.push([-bw + i * bw / 5, len * 0.85 + (i % 2 ? -1 : 1) * S * 0.035]);
+      line(zig, "#FFFFFF", Math.max(2, S * 0.018));
+      for (const [k, col] of [[0.2, "#E62E2D"], [0.42, "#2E8B57"], [0.64, "#E62E2D"]]) ellipse(0, len * k, S * 0.05, S * 0.05, col, false);
+    });
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -S * 0.1); ctx.lineTo(s * S * 0.16, -S * 0.18); ctx.lineTo(s * S * 0.16, -S * 0.02);
+      ctx.closePath(); ctx.fillStyle = "#E62E2D"; ctx.fill();
+    }
+    ellipse(0, -S * 0.1, S * 0.036, S * 0.036, "#FFFFFF", false);
+  }
+};
+
+// Neck and sleeve colors. `patch` marks the elbow.
+const LIMBS = {
+  rabbit: { neck: "#F6F3FB", fill: "#7C9EFF", edge: "#5B7CE0", patch: "#DCE6FF" },
+  santa: { neck: "#F6CBAE", fill: "#D7263D", edge: "#B01C30", patch: "#B01C30" },
+  reindeer: { neck: "#9A6B47", fill: "#8C5E3C", edge: "#6E472B", patch: "#E3C29F" },
+  snowman: { neck: "#FBFDFF", twig: "#6B4A2B" },
+  elf: { neck: "#F6CFB2", fill: "#2E8B57", edge: "#1F6B42", patch: "#C8283A" },
+  gingerbread: { neck: "#C27A43", fill: "#C27A43", edge: "#9C5A2B", patch: "#FFFFFF" }
+};
+function drawArm(name, arm, S) {
+  const { shoulder, elbow, wrist, side, handSize } = arm, c = LIMBS[name];
+  if (c.twig) {
+    limb([shoulder, elbow, wrist], [S * 0.05, S * 0.042, S * 0.03].map(v => v * build(0.6, 1.1)), c.twig);
+    ellipse(elbow.x, elbow.y, S * build(0.035, 0.06), S * build(0.035, 0.06), c.twig, false);   // a knot at the elbow, and a side twig
+    const m = mixPt(shoulder, elbow, 0.65);
+    line([[m.x, m.y], [m.x + side * S * 0.1, m.y - S * 0.14]], c.twig, Math.max(2, S * 0.03));
+    return;
+  }
+  const joints = [shoulder, elbow, wrist], radii = [S * build(0.06, 0.16), S * build(0.05, 0.13), clamp(handSize * 0.4, S * 0.09, S * 0.17) * build(0.5, 1)];
+  limb(joints, radii, c.edge, Math.max(1.5, S * 0.012));
+  limb(joints, radii, c.fill);
+  ellipse(elbow.x, elbow.y, radii[1] * 0.54, radii[1] * 0.54, c.patch, false);
+}
+
 // A floppy hat: brim across the forehead, a cone that bends to one side, and a tip ornament
+const hatBand = r => head(r).y - head(r).ry * 0.72;
+
+// Keeps the eyes and brows below a hat's brim, and the nose and mouth below the eyes
+function belowHat(r) {
+  const eyes = Math.max((r.eR.y + r.eL.y) / 2, hatBand(r) + r.h * 0.09 + r.w * 0.18);
+  const nose = Math.max(r.nose.y, eyes + r.w * 0.16);
+  return {
+    ...r, eR: { x: r.eR.x, y: eyes }, eL: { x: r.eL.x, y: eyes },
+    nose: { x: r.nose.x, y: nose }, mouth: { x: r.mouth.x, y: Math.max(r.mouth.y, nose + r.w * 0.16) }
+  };
+}
+
 function floppyHat(r, { color, trim, tipColor, tipSize = 0.12, bell = false }) {
-  const { rx, ry, y } = head(r);
-  const band = y - ry * 0.72, sway = Math.sin(r.t * 1.6) * r.w * 0.04;
+  const { rx } = head(r);
+  const band = hatBand(r), sway = Math.sin(r.t * 1.6) * r.w * 0.04;
   const tip = { x: r.w * 0.72 + sway, y: band - r.h * 0.42 };
   ctx.beginPath();
   ctx.moveTo(-rx * 0.95, band);
@@ -1702,6 +1570,7 @@ function floppyHat(r, { color, trim, tipColor, tipSize = 0.12, bell = false }) {
   if (bell) line([[tip.x - r.w * 0.05, tip.y + r.w * 0.04], [tip.x + r.w * 0.05, tip.y + r.w * 0.04]], "#8A6A00", Math.max(1.5, r.w * 0.012));
 }
 
+// Heads, drawn in the face's own frame
 const CHARACTER = {
   rabbit(r) {
     const FUR = "#F6F3FB", EDGE = "#C9C1E0", PAD = "#F7A9C6";
@@ -1714,26 +1583,28 @@ const CHARACTER = {
       ctx.translate(side * r.w * 0.27, y - ry * 0.8);
       ctx.rotate(side * (0.34 - 0.26 * r.brows) + Math.sin(r.t * 2.2 + side) * 0.035);
       ellipse(0, -earLen / 2, r.w * 0.26, earLen / 2, FUR, true);
-      ellipse(0, -earLen * 0.47, r.w * 0.12, earLen * 0.39, PAD, false);
+      ellipse(0, -earLen * 0.47, r.w * 0.125, earLen * 0.39, PAD, false);
       ctx.restore();
     }
     ellipse(0, y, rx, ry, FUR, true);
+    ellipse(0, y + ry * 0.38, rx * 0.78, ry * 0.55, FUR, false);
     cheeks(r, r.h * 0.15, "#F2367A");
-    drawEyes(r);
+    drawEyes(r, { browColor: "#B7AED3" });
     // Nose twitches while your mouth moves
-    const nw = r.w * 0.07, nx = r.nose.x, ny = r.nose.y + Math.sin(r.t * 28) * r.w * 0.007 * Math.min(1, r.jaw * 4);
+    const nw = r.w * 0.072, nx = r.nose.x, ny = r.nose.y + Math.sin(r.t * 28) * r.w * 0.007 * Math.min(1, r.jaw * 4);
     ctx.beginPath();
     ctx.moveTo(nx - nw, ny - nw * 0.5);
     ctx.quadraticCurveTo(nx, ny - nw * 0.95, nx + nw, ny - nw * 0.5);
     ctx.quadraticCurveTo(nx + nw * 0.25, ny + nw * 0.7, nx, ny + nw * 0.75);
     ctx.quadraticCurveTo(nx - nw * 0.25, ny + nw * 0.7, nx - nw, ny - nw * 0.5);
     ctx.fillStyle = "#F2367A"; ctx.fill();
+    ellipse(nx - nw * 0.25, ny - nw * 0.3, nw * 0.22, nw * 0.14, "#FFFFFFAA", false);
     // Mouth: open with buck teeth, a kiss, or a smile that curls up
     const my = Math.max(r.mouth.y, ny + nw * 1.6), mw = r.w * 0.11;
     if (r.jaw > 0.12) {
       const oh = r.h * 0.6 * r.jaw;
       ellipse(nx, my + oh / 2, mw * 1.3, oh / 2 + 3, "#5A2240", false);
-      ellipse(nx, my + oh * 0.8, mw * 0.7, oh * 0.18, "#E86A8E", false);   // tongue
+      ellipse(nx, my + oh * 0.8, mw * 0.7, oh * 0.18, "#E86A8E", false);
       const tw = mw * 0.56, th = Math.min(oh * 0.55, r.w * 0.175);
       ctx.fillStyle = "#FFFFFF"; ctx.fillRect(nx - tw - 1, my, tw, th); ctx.fillRect(nx + 1, my, tw, th);
     } else if (r.pucker > 0.5) {
@@ -1752,28 +1623,30 @@ const CHARACTER = {
   },
 
   santa(r) {
+    r = belowHat(r);
     const { rx, ry, y } = head(r);
     ellipse(0, y, rx * 0.92, ry, "#F6CBAE", false);
     cheeks(r, r.h * 0.08, "#E8505B", 0.35);
-    // Beard: a cloud of white puffs around the lower face
-    for (let i = 0; i <= 10; i++) {
-      const a = Math.PI * (0.02 + 0.96 * i / 10);
-      ellipse(Math.cos(a) * rx * 0.88, y + Math.sin(a) * ry * 0.95, r.w * 0.16, r.w * 0.16, "#FFFFFF", false);
+    // Beard: a fuller cloud of white puffs around the lower face
+    for (let i = 0; i <= 12; i++) {
+      const a = Math.PI * (0.0 + 1.0 * i / 12);
+      ellipse(Math.cos(a) * rx * 0.9, y + Math.sin(a) * ry * 0.98, r.w * 0.17, r.w * 0.17, "#FFFFFF", false);
     }
-    ellipse(0, y + ry * 0.62, rx * 0.8, ry * 0.55, "#FFFFFF", false);
+    ellipse(0, y + ry * 0.68, rx * 0.82, ry * 0.58, "#FFFFFF", false);
     drawMouth(r, r.mouth.x, r.mouth.y + r.h * 0.04, r.w * 0.1, { color: "#B4434B" });
     drawEyes(r, { size: 0.07 });
     // Bushy eyebrows lift with yours
-    for (const e of [r.eR, r.eL]) ellipse(e.x, e.y - r.w * (0.11 + 0.06 * r.brows), r.w * 0.11, r.w * 0.045, "#FFFFFF", false);
+    for (const e of [r.eR, r.eL]) ellipse(e.x, e.y - r.w * (0.11 + 0.06 * r.brows), r.w * 0.115, r.w * 0.046, "#FFFFFF", false);
     // Moustache curls up as you smile
     for (const side of [-1, 1]) {
       ctx.save();
       ctx.translate(r.nose.x + side * r.w * 0.11, r.nose.y + r.w * 0.09);
       ctx.rotate(side * (0.25 - 0.35 * r.smile));
-      ellipse(0, 0, r.w * 0.14, r.w * 0.065, "#FFFFFF", false);
+      ellipse(0, 0, r.w * 0.145, r.w * 0.068, "#FFFFFF", false);
       ctx.restore();
     }
-    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.075, r.w * 0.065, "#E8826E", false);
+    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.078, r.w * 0.066, "#E8826E", false);
+    ellipse(r.nose.x - r.w * 0.025, r.nose.y, r.w * 0.024, r.w * 0.018, "#FFFFFF88", false);
     floppyHat(r, { color: "#D7263D", trim: "#FFFFFF", tipColor: "#FFFFFF" });
   },
 
@@ -1797,31 +1670,32 @@ const CHARACTER = {
       ellipse(s * r.w * 0.12, 0, r.w * 0.1, r.w * 0.035, "#E9B7A0", false);
       ctx.restore();
     }
-    ellipse(0, y, rx * 0.88, ry, "#9A6B47", false);
-    ellipse(0, r.nose.y + r.h * 0.1, rx * 0.55, ry * 0.42, "#E3C29F", false);
-    drawEyes(r, { size: 0.08 });
+    ellipse(0, y, rx * 0.86, ry, "#9A6B47", false);
+    ellipse(0, y - ry * 0.32, rx * 0.68, ry * 0.45, "#8C5E3C", false);
+    ellipse(0, r.nose.y + r.h * 0.1, rx * 0.58, ry * 0.44, "#E3C29F", false);
+    drawEyes(r, { size: 0.08, browColor: "#5C3A21" });
     drawMouth(r, r.mouth.x, r.mouth.y + r.h * 0.07, r.w * 0.1);
-    ellipse(r.nose.x, r.nose.y + r.w * 0.03, r.w * 0.12, r.w * 0.085, "#3B2416", false);
-    ellipse(r.nose.x - r.w * 0.04, r.nose.y, r.w * 0.03, r.w * 0.02, "#FFFFFF88", false);
+    const glow = Math.max(r.smile, r.brows) > 0.45;
+    ellipse(r.nose.x, r.nose.y + r.w * 0.03, r.w * 0.12, r.w * 0.088, glow ? "#E62E2D" : "#3B2416", false);
+    ellipse(r.nose.x - r.w * 0.04, r.nose.y, r.w * 0.032, r.w * 0.022, "#FFFFFF99", false);
   },
 
   snowman(r) {
+    r = belowHat(r);
     const { rx, ry, y } = head(r);
-    // Scarf under the chin
-    ctx.fillStyle = "#C8283A";
-    ctx.beginPath(); ctx.roundRect(-rx * 0.8, y + ry * 0.78, rx * 1.6, r.h * 0.16, r.h * 0.08); ctx.fill();
-    ctx.beginPath(); ctx.roundRect(rx * 0.3, y + ry * 0.85, r.w * 0.16, r.h * 0.42, r.w * 0.05); ctx.fill();
-    ctx.strokeStyle = "#D5E2F3"; ctx.lineWidth = Math.max(2, r.w * 0.02);
+    ctx.strokeStyle = "#D5E2F3"; ctx.lineWidth = Math.max(2, r.w * 0.022);
     ellipse(0, y, rx * 0.95, Math.min(ry, rx), "#FBFDFF", true);
-    cheeks(r, r.h * 0.1, "#F2367A", 0.12);
-    drawEyes(r, { size: 0.065, color: "#22222A" });
-    // Carrot nose
+    cheeks(r, r.h * 0.1, "#F2367A", 0.14);
+    drawEyes(r, { size: 0.068, color: "#22222A", browColor: "#5A4638" });
+    // Carrot nose with subtle ridges
     const n = r.nose;
     ctx.beginPath();
-    ctx.moveTo(n.x - r.w * 0.02, n.y - r.w * 0.045);
-    ctx.lineTo(n.x + r.w * 0.3, n.y + r.w * 0.02);
-    ctx.lineTo(n.x - r.w * 0.02, n.y + r.w * 0.045);
+    ctx.moveTo(n.x - r.w * 0.02, n.y - r.w * 0.048);
+    ctx.lineTo(n.x + r.w * 0.31, n.y + r.w * 0.02);
+    ctx.lineTo(n.x - r.w * 0.02, n.y + r.w * 0.048);
     ctx.closePath(); ctx.fillStyle = "#F28C28"; ctx.fill();
+    for (const k of [0.06, 0.14, 0.21])
+      line([[n.x + r.w * k, n.y - r.w * 0.025], [n.x + r.w * k, n.y + r.w * 0.025]], "#C96A12", Math.max(1.2, r.w * 0.008));
     // Coal mouth: dots along a smile, or a ring when your mouth opens
     const mx = r.mouth.x, my = r.mouth.y + r.h * 0.05, mw = r.w * 0.17;
     for (let i = 0; i < 6; i++) {
@@ -1829,10 +1703,10 @@ const CHARACTER = {
       const [dx, dy] = r.jaw > 0.15
         ? [Math.cos(i / 6 * Math.PI * 2) * mw * 0.45, Math.sin(i / 6 * Math.PI * 2) * r.h * 0.2 * r.jaw]
         : [k * mw, (1 - k * k) * mw * 0.35 - r.smile * r.h * 0.06 * k * k];
-      ellipse(mx + dx, my + dy, r.w * 0.022, r.w * 0.022, "#22222A", false);
+      ellipse(mx + dx, my + dy, r.w * 0.023, r.w * 0.023, "#22222A", false);
     }
     // Striped knit hat with a pompom
-    const band = y - ry * 0.55;
+    const band = hatBand(r);
     ctx.save();
     ctx.beginPath(); ctx.ellipse(0, band, rx * 0.92, ry * 0.75, 0, Math.PI, 0); ctx.clip();
     for (let i = 0; i < 6; i++) {
@@ -1846,24 +1720,26 @@ const CHARACTER = {
   },
 
   elf(r) {
+    r = belowHat(r);
     const { rx, ry, y } = head(r);
     // Pointy ears
     for (const s of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(s * rx * 0.8, y - ry * 0.05);
-      ctx.quadraticCurveTo(s * rx * 1.5, y - ry * 0.55, s * rx * 1.45, y - ry * 0.75);
+      ctx.quadraticCurveTo(s * rx * 1.52, y - ry * 0.58, s * rx * 1.48, y - ry * 0.78);
       ctx.quadraticCurveTo(s * rx * 1.1, y - ry * 0.2, s * rx * 0.8, y + ry * 0.25);
       ctx.fillStyle = "#F3C6A5"; ctx.fill();
     }
     ellipse(0, y, rx * 0.86, ry, "#F6CFB2", false);
+    ellipse(0, y + ry * 0.42, rx * 0.62, ry * 0.52, "#F6CFB2", false);
     cheeks(r, r.h * 0.12, "#E8505B", 0.3);
     // Freckles
     for (const s of [-1, 1]) for (const [fx, fy] of [[0.26, 0.05], [0.33, 0.1], [0.22, 0.12]])
-      ellipse(s * r.w * fx, r.h * fy, r.w * 0.012, r.w * 0.012, "#C98A64", false);
-    drawEyes(r, { size: 0.08 });
+      ellipse(s * r.w * fx, r.h * fy, r.w * 0.013, r.w * 0.013, "#C98A64", false);
+    drawEyes(r, { size: 0.082 });
     for (const e of [r.eR, r.eL])
-      line([[e.x - r.w * 0.08, e.y - r.w * (0.11 + 0.06 * r.brows)], [e.x + r.w * 0.08, e.y - r.w * (0.13 + 0.06 * r.brows)]], "#8A4B2A", Math.max(2, r.w * 0.02));
-    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.05, r.w * 0.045, "#EBA98A", false);
+      line([[e.x - r.w * 0.085, e.y - r.w * (0.11 + 0.06 * r.brows)], [e.x + r.w * 0.085, e.y - r.w * (0.135 + 0.06 * r.brows)]], "#8A4B2A", Math.max(2, r.w * 0.02));
+    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.052, r.w * 0.046, "#EBA98A", false);
     drawMouth(r, r.mouth.x, r.mouth.y + r.h * 0.03, r.w * 0.11);
     floppyHat(r, { color: "#2E8B57", trim: "#C8283A", tipColor: "#F4C430", tipSize: 0.08, bell: true });
   },
@@ -1879,17 +1755,17 @@ const CHARACTER = {
       ctx.beginPath(); ctx.arc(x, yy, r.w * 0.04, a + Math.PI * 0.5, a + Math.PI * 1.5); ctx.stroke();
     }
     ctx.globalAlpha = 0.6 + 0.4 * r.smile;
-    for (const s of [-1, 1]) ellipse(s * r.w * 0.32, r.h * 0.12, r.w * 0.07, r.w * 0.07, "#F28CB1", false);
+    for (const s of [-1, 1]) ellipse(s * r.w * 0.32, r.h * 0.12, r.w * 0.072, r.w * 0.072, "#F28CB1", false);
     ctx.globalAlpha = 1;
-    drawEyes(r, { size: 0.07, color: "#3A1E0E", ring: "#FFFFFF" });
-    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.035, r.w * 0.035, "#FFFFFF", false);
+    drawEyes(r, { size: 0.072, color: "#3A1E0E", ring: "#FFFFFF", browColor: "#FFFFFF" });
+    ellipse(r.nose.x, r.nose.y + r.w * 0.02, r.w * 0.036, r.w * 0.036, "#FFFFFF", false);
     drawMouth(r, r.mouth.x, r.mouth.y + r.h * 0.04, r.w * 0.14, { color: "#FFFFFF", inside: "#6B3416", stroke: 0.024 });
   }
 };
 
 // Hands for each character, following your real hand
 function handFrame(hd) {
-  const W = canvas.width, H = canvas.height;
+  const W = frameW, H = frameH;
   const P = i => ({ x: hd[i].x * W, y: hd[i].y * H });
   const wrist = P(0), knuckle = P(9);
   return {
@@ -1946,7 +1822,7 @@ const HANDS = {
   }
 };
 
-// Soft, glowing snow that drifts on a gentle breeze. Used by Snowing and the holiday characters.
+// Soft, glowing snow that drifts on a gentle breeze. Used by Snowing.
 function drawSnow(t) {
   const W = backdrop.width, H = backdrop.height, m = 30;
   const wrap = (v, size) => ((v % size) + size) % size;
@@ -1989,16 +1865,51 @@ function drawRelax(t) {
   }
 }
 
-function drawCharacter(name, face, blend, hands) {
-  if (face) {
-    const r = faceRig(face, blend);
+// A neutral face for when the body tracker sees you but the face tracker hasn't yet, such as from the side
+function plainHead(nose, S, t) {
+  const w = S * 0.4, h = w * 1.3;
+  return {
+    c: { x: nose.x, y: nose.y - h * 0.06 }, roll: 0, w, h, t,
+    eR: { x: -w * 0.22, y: -h * 0.12 }, eL: { x: w * 0.22, y: -h * 0.12 },
+    nose: { x: 0, y: h * 0.06 }, mouth: { x: 0, y: h * 0.25 }, top: { x: 0, y: -h * 0.5 },
+    blinkR: 0, blinkL: 0, brows: 0, jaw: 0, pucker: 0, smile: 0.3, gx: 0, gy: 0
+  };
+}
+let lastHead = null;   // keeps the head on the body when the face tracker loses you, such as when you look away
+function drawCharacter(name, face, blend, hands, poses, now) {
+  let r = face ? faceRig(face, blend) : null;
+  const pts = trackBody(poses, r, now);
+  if (r) lastHead = { r, dx: r.c.x - pts[0].x, dy: r.c.y - pts[0].y };
+  else if (!pts) lastHead = null;
+  else if (lastHead) r = { ...lastHead.r, c: { x: pts[0].x + lastHead.dx, y: pts[0].y + lastHead.dy }, t: now / 1000 };
+
+  const b = pts && bodyRig(pts, hands);
+  if (b) {
+    const { S, o, tilt, lean } = b;
+    r ??= plainHead(pts[0], S, now / 1000);
+    if (r) {
+      const { ry, y } = head(r), chin = y + ry * 0.6;
+      limb([{ x: o.x + Math.sin(lean) * S * 0.1, y: o.y - Math.cos(lean) * S * 0.1 },
+        { x: r.c.x - Math.sin(r.roll) * chin, y: r.c.y + Math.cos(r.roll) * chin }], [S * build(0.1, 0.19), r.w * build(0.2, 0.36)], LIMBS[name].neck);
+    }
+    ctx.save();
+    ctx.transform(Math.cos(tilt), Math.sin(tilt), -Math.sin(lean), Math.cos(lean), o.x, o.y);
+    BODY[name](b);
+    ctx.restore();
+  }
+  if (r) {
     ctx.save();
     ctx.translate(r.c.x, r.c.y);
     ctx.rotate(r.roll);
     CHARACTER[name](r);
     ctx.restore();
   }
-  for (const h of hands) HANDS[name](h);
+  // Arms and hands go in front, so a hand can reach across the body or the face
+  if (b) {
+    for (const arm of b.arms) drawArm(name, arm, b.S);
+    for (const arm of b.arms) HANDS[name](arm.hand);
+  }
+  for (const h of b ? b.loose : hands) HANDS[name](h);
 }
 
 // ---------- Start up ----------
@@ -2015,9 +1926,8 @@ let step = "camera";
 try {
   if (!isSecureContext || !navigator.mediaDevices) throw Object.assign(new Error(), { name: "Insecure" });
   await startCamera();
-  canvas.width = video.videoWidth;
-  canvas.height = video.videoHeight;
-  backdrop.width = canvas.width; backdrop.height = canvas.height;
+  frameW = backdrop.width = video.videoWidth;
+  frameH = backdrop.height = video.videoHeight;
   aspect = video.videoWidth / video.videoHeight;
   showMessage("Loading the trackers", "This takes a few seconds the first time.");
 
@@ -2059,7 +1969,10 @@ try {
       const hr = recognizer.recognizeForVideo(video, now);
       const fr = facer.detectForVideo(video, now);
       if (frame++ % 3 === 0) poses = poser.detectForVideo(video, now).landmarks;  // bodies move slower
+      followFace(fr.faceLandmarks?.[0]);   // first, so the lines and the video move together
       draw(hr.landmarks, poses, fr, now);
+
+      if (EMBEDDED && !SURROUND) return requestAnimationFrame(loop);   // the view only, with no gesture controls
 
       ptrActive = false;
       // Body gestures take priority, so raised hands don't also swipe or zoom

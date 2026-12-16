@@ -8,10 +8,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
 <link type="text/css" rel="stylesheet" href="/localsite/css/base.css" id="/localsite/css/base.css" />
+<!-- The page scrolls over the scenes until they're clicked (scene-scroll.js), as on each episode's page -->
+<script src="scene-scroll.js"></script>
 <!-- defaultlook=dark: dark mode unless the visitor has picked Light (localsite.js setSitelook) -->
 <script type="text/javascript" src="/localsite/js/localsite.js?showheader=true&defaultlook=dark"></script>
 
+<script>
+// Below the scenes: the controls every world shares (controls.md, for controls.js)
+loadMarkdown("controls.md", "readmeDiv", "_parent");
+</script>
+
 <style>
+#fullscreen { position: relative; }
 #goals-scenes, #goals-scenes > iframe { width: 100%; height: 100%; }
 #goals-scenes > iframe { min-height: 0 !important; }
 </style>
@@ -27,6 +35,10 @@
      story in the address (ctx.story), which Buzz doesn't have. -->
 <div id="fullscreen">
   <div id="goals-scenes"></div>
+</div>
+<!-- Below #fullscreen -->
+<div class="content contentpadding">
+  <div id="readmeDiv"></div>
 </div>
 
 <script type="module">
@@ -49,7 +61,7 @@ function render() {
   if (!el) { frame?.remove(); frame = null; }
   else {
     const { key, srcDoc, style, ...rest } = el.props;
-    if (!frame || key !== frameKey) { frame?.remove(); frame = document.createElement(el.type); frameKey = key; root.append(frame); }
+    if (!frame || key !== frameKey) { frame?.remove(); frame = document.createElement(el.type); frame.classList.add("goals-scene"); frameKey = key; root.append(frame); } // goals-scene: scene-scroll.js's
     Object.assign(frame.style, style);
     for (const [k, v] of Object.entries(rest)) frame.setAttribute(k, v);
     if (frame.srcdoc !== srcDoc) frame.srcdoc = srcDoc;

@@ -175,6 +175,13 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
       return send(res, 200, await readFile(path.join(HERE, 'index.html')), TYPES['.html']);
     }
+    // The shared scripts builds load by a root path, such as /project/goals/world/scene-nav.js (the prompt's Controls)
+    if (req.method === 'GET' && p.startsWith('/project/goals/world/')) {
+      const f = path.resolve(WORLD, '.' + p.slice('/project/goals/world'.length));
+      if (!f.startsWith(WORLD + path.sep)) return send(res, 403, { error: 'forbidden' });
+      try { return send(res, 200, await readFile(f), TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream'); }
+      catch { return send(res, 404, { error: 'not found' }); }
+    }
     if (req.method === 'GET' && p.startsWith('/builds/')) {
       const file = path.resolve(OUT, '.' + p.slice('/builds'.length));
       if (!file.startsWith(OUT + path.sep)) return send(res, 403, { error: 'forbidden' });

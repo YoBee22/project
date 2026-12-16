@@ -6,6 +6,10 @@
                     A pin's click also closes the panel, and a double-click anywhere on the floorplan jumps to the open place nearest it.
      assetsIcon     things to add to the world (assets.js), and what's been added. Each card's ⋮ menu reviews and refines it
                     (assets.refine, from added.js, on this computer with the talk circle), or deletes it (assets.drop)
+   The ⤢ button left of the X grows a floorplan to fill the world's view (#fullscreen), and a second click makes that view fill
+   the computer screen. A double-click, Esc, or a third click returns it to its place. Closing the panel, flying from a pin,
+   or a scene's tour hiding it, leaves the screen filled with the scene. O opens the floorplan, OO fills the view with it and
+   OOO the screen. The page's hash says map=open or map=full while it's open (and opens it so), with no history.
    One section is open at a time. The floorplan is the world's own file (floorplan.svg), with its viewBox in the world's
    meters (east across, south down), so a pin goes where its hotspot is.
 
@@ -38,6 +42,8 @@ const ICONS = { // the first is project/goals/js/goals.js's TABS_ICON
   assets: svg('<path d="M8 1.5 14 4.6v6.8L8 14.5 2 11.4V4.6zM2 4.6l6 3.1 6-3.1M8 7.7v6.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>'),
 };
 const DOTS = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3.2" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="8" cy="12.8" r="1.5"/></svg>';
+const GROW = svg('<path d="M9.5 1.5h5v5M14.5 1.5 9.5 6.5M6.5 14.5h-5v-5M1.5 14.5l5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>');
+const SHRINK = svg('<path d="M14.5 6.5h-5v-5M9.5 6.5l5-5M1.5 9.5h5v5M6.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>');
 const CLOSE = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 
 const ALL_TABS = { episodes: "Episodes", interaction: "Interaction", goals: "Goals" }; // the first icon's panel
@@ -52,7 +58,7 @@ export function worldPanels({ fullscreen, world, title, flight, camera, hotspots
   const WORDS = { commands: episodes ? "episodes, interaction and goals" : "interaction and goals", hotspots: "the hotspots and floorplan", assets: "things to add" }, HEAD = { commands: episodes ? "Episodes, interaction and goals" : "Interaction and goals", hotspots: "Hotspots", assets: "Add to this world" };
   icons.innerHTML = has.map((n) => `<button type="button" id="${IDS[n]}" class="world-icon" data-section="${n}" aria-controls="worldPanel" aria-expanded="false">${ICONS[n]}</button>`).join("");
   panel.id = "worldPanel"; panel.className = "hideInPlayMode"; panel.dataset.wordsStay = ""; panel.hidden = true; panel.setAttribute("role", "region"); panel.setAttribute("aria-labelledby", "worldPanel-title");
-  panel.innerHTML = `<header><h2 id="worldPanel-title"></h2><div class="goals-tabs"><div class="goals-tabs-list" role="tablist" aria-label="${episodes ? "Episodes, interaction" : "Interaction"} and goals">${Object.entries(TABS).map(([n, t]) => `<button type="button" role="tab" id="wp-tab-${n}" data-tab="${n}" aria-controls="wp-side">${t}</button>`).join("")}</div></div><button type="button" id="worldPanel-close" title="Close" aria-label="Close">${CLOSE}</button></header>
+  panel.innerHTML = `<header><h2 id="worldPanel-title"></h2><div class="goals-tabs"><div class="goals-tabs-list" role="tablist" aria-label="${episodes ? "Episodes, interaction" : "Interaction"} and goals">${Object.entries(TABS).map(([n, t]) => `<button type="button" role="tab" id="wp-tab-${n}" data-tab="${n}" aria-controls="wp-side">${t}</button>`).join("")}</div></div><button type="button" id="worldPanel-expand"></button><button type="button" id="worldPanel-close" title="Close" aria-label="Close">${CLOSE}</button></header>
     <div class="wp-body"><div class="wp-side" id="wp-side"></div><figure class="wp-plan" hidden></figure></div><p class="wp-say" role="status"></p>`;
   // The icons go in the upper left row that the talk circle's agents keep below (engine/js/talk-circle.js topLeft).
   let topLeft = fullscreen.querySelector(":scope > .talk-circle-topleft");
@@ -67,31 +73,103 @@ export function worldPanels({ fullscreen, world, title, flight, camera, hotspots
     if (!has.includes(n)) return;
     panel.classList.toggle("wp-play", document.documentElement.classList.contains("playMode")); // opened during a conversation: it stays in view
     if (TABS[t]) tab = t;
-    open = n; panel.hidden = false; panel.dataset.section = n; $("h2").textContent = HEAD[n]; sayEl.textContent = ""; figure.hidden = n === "commands";
+    open = n; panel.hidden = false; panel.dataset.section = n; $("h2").textContent = HEAD[n]; sayEl.textContent = ""; figure.hidden = n === "commands"; if (n === "commands") grow(0, true);
     if (n === "commands") { side.setAttribute("role", "tabpanel"); side.setAttribute("aria-labelledby", "wp-tab-" + tab); panel.dataset.tab = tab; } else { for (const a of ["role", "aria-labelledby"]) side.removeAttribute(a); delete panel.dataset.tab; }
     for (const b of tabs) { const on = b.dataset.tab === tab; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
-    watch(); label(); draw(); place(); side.scrollTop = 0;
+    watch(); label(); draw(); place(); side.scrollTop = 0; mapHash();
     clearInterval(timer); timer = setInterval(track, 100); track();
   }
-  function hide() { if (!open) return; closeMenu(); const b = btn(open), focus = panel.contains(document.activeElement); open = ""; panel.hidden = true; panel.classList.remove("wp-play"); clearInterval(timer); label(); if (focus) b.focus(); }
+  function hide() { if (!open) return; grow(0, true); closeMenu(); const b = btn(open), focus = panel.contains(document.activeElement); open = ""; panel.hidden = true; mapHash(); panel.classList.remove("wp-play"); clearInterval(timer); label(); if (focus) b.focus(); }
   for (const n of has) btn(n).addEventListener("click", () => (open === n ? hide() : show(n)));
   $("#worldPanel-close").addEventListener("click", hide);
   for (const b of tabs) {
     b.addEventListener("click", () => { if (tab !== b.dataset.tab) show("commands", b.dataset.tab); });
     b.addEventListener("keydown", (e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; const to = tabs[(tabs.indexOf(b) + (e.key === "ArrowLeft" ? -1 : 1) + tabs.length) % tabs.length]; to.click(); to.focus(); e.preventDefault(); });
   }
-  panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (pick && !pickBox.hidden) togglePick(false); else hide(); e.stopPropagation(); } });
+  panel.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (pick && !pickBox.hidden) togglePick(false); else if (big) grow(0); else hide(); e.stopPropagation(); } });
+
+  // ---- The floorplan's size: 0 in its place, 1 filling the world's view (#fullscreen), 2 that view filling the computer screen,
+  // with the floorplan filling it. The view is what's made full screen, not the panel, so the screen stays the scene's when the
+  // panel fades, as it does for a scene's tour (its cinematic mode) or a conversation. In a scene's frame (the Goals plugin's,
+  // economy's), it's the page's #fullscreen that the frame is in.
+  // A click goes to the next, and from the screen back to its place. A double-click returns it, so a first click waits to see.
+  let big = 0, growT = 0, mapReady = false; // mapReady: once the hash has been read (below)
+  const stage = (() => { let s = fullscreen; try { for (let w = window; w.frameElement; w = w.parent) s = w.frameElement.closest("#fullscreen") || w.frameElement; } catch { /* another site's page */ } return s; })();
+  const sdoc = stage.ownerDocument, grower = $("#worldPanel-expand");
+  const canFill = !!(stage.requestFullscreen || stage.webkitRequestFullscreen) && (sdoc.fullscreenEnabled ?? sdoc.webkitFullscreenEnabled ?? true);
+  const filling = () => (sdoc.fullscreenElement || sdoc.webkitFullscreenElement) === stage;
+  function grow(n, keep) { // keep: the screen stays filled, as when the panel closes or a pin flies there
+    clearTimeout(growT);
+    if (n === 2 && !canFill) n = 0;
+    if (n === 1 && filling()) n = 2; // the view fills the screen already
+    big = n; panel.classList.toggle("wp-big", n > 0);
+    if (n === 2 && !filling()) { const r = (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage); r?.catch?.(() => { if (big === 2) grow(1); }); }
+    if (n < 2 && !keep && filling()) (sdoc.exitFullscreen || sdoc.webkitExitFullscreen).call(sdoc);
+    const t = n === 0 ? "Expand the floorplan" : n === 1 && canFill ? "Fill the screen with the floorplan. Double-click to reduce" : "Reduce the floorplan";
+    grower.title = t; grower.setAttribute("aria-label", t); grower.setAttribute("aria-pressed", String(n > 0)); grower.innerHTML = n === 2 || (n === 1 && !canFill) ? SHRINK : GROW;
+    requestAnimationFrame(() => { if (!open) return; place(); pins(); });
+    mapHash();
+  }
+  grower.addEventListener("click", (e) => {
+    clearTimeout(growT);
+    if (e.detail > 1) return grow(0); // twice: back in its place
+    const next = () => grow(big === 0 ? 1 : big === 1 ? 2 : 0);
+    if (e.detail === 0 || big === 0) next(); else growT = setTimeout(next, 260); // the keyboard's, or the first, at once
+  });
+  for (const t of ["fullscreenchange", "webkitfullscreenchange"]) sdoc.addEventListener(t, () => { if (big === 2 && !filling()) grow(1); }); // Esc leaves the screen for the view
+  const startMap = mapAsked(); // read before grow(0) sets the hash from the panel
+  grow(0);
+
+  // ---- The floorplan in the page's hash: map=open while it's open in its place, map=full while it fills the view or the
+  // screen, and neither once it's closed. Each change replaces the hash, so Back doesn't step through them. A page loaded
+  // with map=open opens it, and with map=full it fills the view (not the screen, which only a click or key can ask for).
+  // open=map and open=full are read the same way. In a scene's frame, it's the page around it whose hash this is.
+  function hashWin() { let w = window; try { while (w.parent !== w && w.parent.document) w = w.parent; } catch { /* another site's */ } return w; } // a srcdoc frame's origin reads "null", so it's tried
+  function mapAsked() {
+    const h = Object.fromEntries(hashWin().location.hash.slice(1).split("&").filter(Boolean).map((kv) => kv.split("=").map(decodeURIComponent)));
+    return h.map === "full" || h.open === "full" ? "full" : h.map === "open" || h.open === "map" ? "open" : "";
+  }
+  function mapHash() {
+    if (!mapReady) return;
+    const v = open && open !== "commands" ? (big ? "full" : "open") : "", w = hashWin(), was = w.location.hash.slice(1).split("&").filter(Boolean);
+    const alias = was.some((kv) => /^open=(map|full)$/.test(kv)), parts = was.filter((kv) => !/^map=/.test(kv) && !/^open=(map|full)$/.test(kv));
+    if (v) parts.push("map=" + v);
+    if (parts.join("&") === was.join("&")) return;
+    const drop = [v ? "" : "map", alias ? "open" : ""].filter(Boolean).join(",");
+    if (typeof w.goHashQuiet === "function") w.goHashQuiet(v ? { map: v } : {}, drop || undefined); // localsite.js: no history, and its priorHash knows
+    else w.history.replaceState(w.history.state, "", w.location.pathname + w.location.search + (parts.length ? "#" + parts.join("&") : ""));
+  }
+  function askMap(v) { // from the hash
+    if (v === "full") { if (open !== "hotspots" && open !== "assets") show("hotspots"); if (!big) grow(1); }
+    else if (v === "open") { if (open !== "hotspots" && open !== "assets") show("hotspots"); if (big) grow(0); }
+    else if (open && open !== "commands") hide();
+  }
+  setTimeout(() => { if (startMap) askMap(startMap); mapReady = true; mapHash(); }); // once the panel's made
+  try { hashWin().addEventListener("hashchange", () => { const v = mapAsked(), now = open && open !== "commands" ? (big ? "full" : "open") : ""; if (v !== now) askMap(v); }); } catch { /* another site's */ }
+
+  // ---- O: Overview, the map and plans. Once opens the floorplan (or closes it), twice fills the view with it, and a third time
+  // fills the screen (the guides list O only)
+  let oCount = 0, oLast = 0;
+  addEventListener("keydown", (e) => {
+    if (e.code !== "KeyO" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.target?.closest?.("input, select, textarea, [contenteditable]")) return;
+    const now = performance.now(); oCount = now - oLast < 450 ? oCount + 1 : 1; oLast = now;
+    const shown = open === "hotspots" || open === "assets";
+    if (oCount === 1) { if (shown) hide(); else show("hotspots"); }
+    else if (oCount === 2) { if (!shown) show("hotspots"); grow(1); }
+    else if (oCount === 3) grow(2);
+  });
   for (const el of [icons, panel]) for (const t of ["pointerdown", "wheel", "touchstart"]) el.addEventListener(t, (e) => e.stopPropagation(), { passive: true }); // not the world's
   label();
   // Beside the talk circle's icon when that's in the upper left too, and over the agents' column there
   let redraw = 0;
-  const framed = frame(panel, { handle: $("header"), key: () => (open === "commands" ? tab : open), least: () => (open === "commands" ? [260, 160] : [420, 200]), sized: () => { redraw ||= requestAnimationFrame(() => { redraw = 0; pins(); }); } });
+  const framed = frame(panel, { still: () => big > 0, handle: $("header"), key: () => (open === "commands" ? tab : open), least: () => (open === "commands" ? [260, 160] : [420, 200]), sized: () => { redraw ||= requestAnimationFrame(() => { redraw = 0; pins(); }); } });
   function place() { // above the voice widget's row, and above the fly-through's controls where they'd be over it
+    if (big) return;
     if (framed.moved) return framed.fit(); // where it was dragged to
     const f = document.getElementById("flyThru")?.getBoundingClientRect(), b = fullscreen.getBoundingClientRect(), over = f?.width && f.left < panel.getBoundingClientRect().right + 8;
     panel.style.maxHeight = max(220, (over ? f.top - b.top - 8 : fullscreen.clientHeight - 62) - panel.offsetTop) + "px";
   }
-  const sizes = new ResizeObserver(() => { if (open) { place(); pins(); } }); sizes.observe(fullscreen); let pad = null;
+  const sizes = new ResizeObserver(() => { if (open) { place(); pins(); } }); sizes.observe(fullscreen); sizes.observe(figure); let pad = null;
   const watch = () => { const f = document.getElementById("flyThru"); if (f && f !== pad) sizes.observe(pad = f); }; // its controls can be closed and opened
 
   // ---- Flying and jumping to hotspots
@@ -131,21 +209,31 @@ export function worldPanels({ fullscreen, world, title, flight, camera, hotspots
     hint = el("g", { class: "wp-plan-hint" }); hint.innerHTML = '<text text-anchor="end">Double-click to jump.</text>';
     chart.append(layer, eye, hint); figure.append(chart); if (open) pins();
     // A double-click anywhere but a pin jumps to the open place nearest it, and closes the panel
-    chart.addEventListener("dblclick", (e) => { if (e.target.closest?.(".wp-pin")) return; const p = planAt(e); if (!p) return; if (flight.jumpTo(p[0], p[1])) { say("Jumped there"); away(true, 0); } else say("There's no way there"); });
+    chart.addEventListener("dblclick", (e) => { if (e.target.closest?.(".wp-pin, .wp-hits")) return; const p = planAt(e); if (!p) return; if (flight.jumpTo(p[0], p[1])) { say("Jumped there"); away(true, 0); } else say("There's no way there"); });
   }).catch((e) => console.warn(world, e.message));
   const unit = () => box[2] / (chart.clientWidth || 400); // meters to a pixel of it
   const middle = (h) => h.pin || (h.at ? [h.at[0], h.at[2]] : [h.path[h.path.length >> 1][0], h.path[h.path.length >> 1][2]]);
   // The pins. Each short name goes to the side of its pin where it overlaps the least
   function pins() {
     if (!chart || figure.hidden || !figure.clientWidth) return;
+    if (big) { const c = getComputedStyle(figure), w = figure.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight), h = figure.clientHeight - parseFloat(c.paddingTop) - parseFloat(c.paddingBottom); chart.style.width = max(120, min(w, h * box[2] / box[3])) + "px"; } // all of it in view, at its own shape
+    else chart.style.width = "";
     const u = unit(), focus = document.activeElement?.closest?.(".wp-pin")?.dataset.spot; layer.replaceChildren();
     hint.setAttribute("transform", `translate(${box[0] + box[2] - 12 * u} ${box[1] + box[3] - 10 * u}) scale(${u})`);
     const all = [...(open === "assets" ? [] : [...hotspots, ...found].map((h) => ({ h, at: middle(h), short: h.short, kind: h.kind }))), ...added().map((h) => ({ h, at: [h.at[0], h.at[2]], short: h.short, kind: "asset" }))];
+    for (const p of all) p.at = [max(box[0] + 8 * u, min(box[0] + box[2] - 8 * u, p.at[0])), max(box[1] + 8 * u, min(box[1] + box[3] - 8 * u, p.at[1]))]; // a pin on the edge, or past it (a view from outside), stays in view
     const taken = all.map((p) => [p.at[0] / u - 6, p.at[1] / u - 6, 12, 12]), L = box[0] / u, T = box[1] / u, R = L + box[2] / u, B = T + box[3] / u;
+    // Each pin's click area, beneath every pin's dot and name so a later pin's never covers an earlier one's, and no wider than
+    // half the way to the nearest pin, so close pins split the space between them
+    const hits = el("g", { class: "wp-hits" }); layer.append(hits);
     const over = (a, b) => max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])) * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]));
     for (const p of all) {
       const g = el("g", { class: "wp-pin " + p.kind, tabindex: 0, role: "button", transform: `translate(${p.at[0]} ${p.at[1]}) scale(${u})`, "aria-label": p.h.name }); g.dataset.spot = p.h.name; p.g = g;
-      g.innerHTML = `<title>${esc(p.h.name)}</title><circle class="hit" r="13"/>${p.kind === "through" ? '<path class="dot" d="M0-6.4 6.4 0 0 6.4-6.4 0z"/>' : '<circle class="dot" r="5"/>'}<text>${esc(p.short)}</text>`;
+      const near = min(...all.filter((q) => q !== p).map((q) => hypot(q.at[0] - p.at[0], q.at[1] - p.at[1]) / u)), hit = el("circle", { r: max(7, min(13, near / 2)).toFixed(1), transform: `translate(${p.at[0]} ${p.at[1]}) scale(${u})` });
+      hit.classList.add("hit");
+      if (p.kind === "asset") { hit.removeAttribute("transform"); g.append(hit); } // in its pin, which can be dragged or move by itself
+      else { hit.dataset.hit = p.h.name; goesAndCloses(hit, p.h.name); lights(hit, p.h.name); hits.append(hit); }
+      g.insertAdjacentHTML("beforeend", `<title>${esc(p.h.name)}</title>${p.kind === "through" ? '<path class="dot" d="M0-6.4 6.4 0 0 6.4-6.4 0z"/>' : '<circle class="dot" r="5"/>'}<text>${esc(p.short)}</text>`);
       goesAndCloses(g, p.h.name); lights(g, p.h.name); g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); away(e.shiftKey ? jump(p.h.name) : go(p.h.name), 0); } });
       if (p.kind === "asset") drags(g, p.h);
       layer.append(g);

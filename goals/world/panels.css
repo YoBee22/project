@@ -51,6 +51,17 @@ html.playMode #worldPanel.wp-play { opacity: 1; visibility: visible; pointer-eve
 #worldPanel-close { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; opacity: .75; }
 #worldPanel-close:hover { opacity: 1; background: #ffffff24; }
 #worldPanel-close svg { width: 11px; height: 11px; }
+/* Left of the X: grows the floorplan to fill the world's view, then the screen (panels.js grow) */
+#worldPanel #worldPanel-expand { display: grid; place-items: center; width: 28px; height: 28px; margin: 0 2px 0 auto; padding: 0; border: 0; border-radius: 50%; background: none; opacity: .75; }
+#worldPanel-expand:hover { opacity: 1; background: #ffffff24; }
+#worldPanel-expand[aria-pressed=true] { color: #8fe6ff; opacity: 1; }
+#worldPanel-expand svg { width: 14px; height: 14px; }
+#worldPanel[data-section=commands] #worldPanel-expand { display: none; }
+/* Filling the world's view, which can then fill the screen, where its own drag and resize rest */
+#worldPanel.wp-big { inset: 0 !important; z-index: 1000; width: auto !important; height: auto !important; max-height: none !important; border: 0; border-radius: 0; }
+#worldPanel.wp-big > header { cursor: default; padding-right: 52px; } /* its ⤢ and X left of the page's ⋯ menu in that corner */
+#worldPanel.wp-big .wp-plan { padding-bottom: 58px; } /* clear of the voice widget's row, which stays over it (frame.js FOOT) */
+#worldPanel.wp-big .wp-plan > svg { max-height: none; }
 .wp-body { display: flex; min-height: 0; flex: 1 1 auto; }
 .wp-side { flex: 0 0 236px; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 12px 18px; box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
 #worldPanel[data-section=assets] .wp-side { flex-basis: 268px; }
@@ -72,7 +83,8 @@ html.playMode #worldPanel.wp-play { opacity: 1; visibility: visible; pointer-eve
 .wp-plan[hidden] { display: none; }
 .wp-plan > svg { display: block; width: 100%; max-height: 100%; border-radius: 12px; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; --paper: #10253a; --wall: #dcecf8; --line: #7ea3bd; --faint: #7ea3bd55; --water: #3fa9dd; --room: #0a1826; }
 .wp-pin { cursor: pointer; outline: none; }
-.wp-pin .hit { fill: transparent; }
+.wp-pin .hit, .wp-hits .hit { fill: transparent; }
+.wp-hits .hit { cursor: pointer; }
 .wp-pin .dot { fill: #ffd166; stroke: #10253a; stroke-width: 1.6; }
 .wp-pin.through .dot { fill: #7be0ad; }
 .wp-pin.asset .dot { fill: #ff8fab; }
@@ -184,6 +196,9 @@ html.ws-spring .wp-ep-care { display: none; }
   .wp-plan > svg { max-height: 46vh; }
   #worldIcons { gap: 6px; }
   .talk-circle-topleft:has(> #worldIcons) { top: 12px; left: 12px; }
+  #worldPanel.wp-big .wp-body { overflow: hidden; }
+  #worldPanel.wp-big .wp-plan { flex: 1 1 0; min-height: 0; }
+  #worldPanel.wp-big .wp-side { max-height: 32%; overflow-y: auto; }
 }
 
 /* A found thing's card (found.js): what it is, and a link to its episode, low in the middle */

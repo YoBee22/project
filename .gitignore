@@ -1,8 +1,7 @@
 .DS_Store
 */world/data
-# Heritage Grove: the check tool's pictures (tools/bench.mjs) and the iteration samples, too large for the repo
+# Heritage Grove: the check tool's pictures (tools/bench.mjs), too large for the repo
 goals/world/biodiversity/report/*.png
-goals/world/biodiversity/iteration-samples/
 # Scene builder: keep only the page and its bridge; build folders made by bridge.mjs stay local
 builder/*
 !builder/index.html

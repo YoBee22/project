@@ -159,10 +159,11 @@ export async function worldFound({ world, url, flight, field, camera, fullscreen
     for (let i = from; i < B.v.length; i += 10) for (let k = 0; k < 3; k++) { lo[k] = min(lo[k], B.v[i + k]); hi[k] = max(hi[k], B.v[i + k]); }
     const mid = lo.map((v, k) => (v + hi[k]) / 2), size = hypot(...sub(hi, lo));
     const says = r.says || r.name;
-    list.push({ name: r.name, short: r.short || r.name, kind: "found", at: mid, size, story: r.story, to, says, href: storyUrl(r.story), distance: Number(r.distance) || max(6, size * 1.6) });
+    list.push({ name: r.name, short: r.short || r.name, kind: "found", at: mid, size, keep: r.keep, story: r.story, to, says, href: storyUrl(r.story), distance: Number(r.distance) || max(6, size * 1.6) });
   }
   // ---- In the fly-through, as places to fly to
-  for (const f of list) flight.add({ name: f.name, short: f.short, kind: "to", at: f.at, distance: f.distance, range: f.distance * 4, height: 1, weight: 1.3, found: true }); // no caption: the card says what it is
+  // no caption: the card says what it is. One on a ceiling is seen from below it, where it's open, and not from above, in the rock
+  for (const f of list) { const up = f.keep === "ceiling", far = up ? min(f.distance, 8) : f.distance; flight.add({ name: f.name, short: f.short, kind: "to", at: f.at, distance: far, range: f.distance * 4, height: up ? -6 : 1, weight: 1.3, found: true }); }
 
   // ---- The card, when the camera comes up to one and faces it
   const card = document.createElement("a"); card.className = "found-card"; card.hidden = true; card.setAttribute("role", "status");

@@ -6,6 +6,9 @@ import { worldPanels } from "../panels.js";
 import { worldAssets, worldTools } from "../assets.js";
 import { animals, foundThings, DRAWINGS } from "./assets.js";
 import { worldFound } from "../found.js";
+import { arrowKeys } from "../controls.js";
+
+arrowKeys(); // the arrow keys move as W, A, S and D do, as in every goal world (../controls.js)
 
 const { sin, cos, abs, min, max, floor, hypot, random, atan2 } = Math;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);

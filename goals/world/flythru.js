@@ -24,7 +24,8 @@
      sound     { name, on, play(on), level }: adds a button for the world's music or sound, with its level (0 to 1) on a slider
                while it's hovered over (or once it's tapped). The level is kept in this browser. Call showSound() when it
                changes otherwise
-   Call click(once) for a click on the world, with what a single one does (mouse look). It's done a moment later, in case it's
+   Call click(once, first) for a click on the world, with what a single one does (mouse look), and what's done just before
+   that, only for a single one (first, optional). It's done a moment later, in case it's
    a double-click, which stops everything, and the next goes on as it was, flying or not. While it flies, a click isn't mouse
    look but where it goes: toward what was clicked on, looking at it, until it's close (or something is in the way, or it's
    steered), with a circle on it and the pointer still shown. Another click is somewhere else to go.
@@ -34,6 +35,7 @@
    has an at that the world keeps up to date. */
 
 import { loadCsv, hotspotsFrom } from "./csv.js";
+import { fast, FAST } from "./controls.js";
 
 const { sin, cos, abs, min, max, exp, hypot, random, PI } = Math;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -106,7 +108,7 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
   const drop = () => { place = -1; left = 0; hot = -1; inHot = false; };
 
   // ---- The roadmap: the hotspots' points, and points at random in the open (others on each load), joined where it's clear
-  const nodes = [], links = [], tolls = [], route = new Int16Array(600), musts = new Uint8Array(600), cost = [], from = [], done = []; let left = 0, spots = [];
+  const nodes = [], links = [], tolls = [], route = new Int16Array(600), musts = new Uint8Array(600), cost = [], from = [], done = []; let left = 0, spots = [], posed = [];
   function between(a, b, least) { // the least clearance on the straight way between two points, or 0 when it's under what's needed
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], l = hypot(dx, dy, dz); let c = 9;
     for (let s = 0; s <= l;) { const d = field(a[0] + dx * s / l, a[1] + dy * s / l, a[2] + dz * s / l); if (d < least) return 0; if (d < c) c = d; s += clamp(d * .6, .4, 5); }
@@ -180,7 +182,9 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
     // what's joined to most of the rest
     let most = null; const group = new Int16Array(nodes.length).fill(-1);
     for (let i = 0; i < nodes.length; i++) if (group[i] < 0) { const q = [i]; group[i] = i; for (let k = 0; k < q.length; k++) for (const n of links[q[k]]) if (group[n] < 0) { group[n] = i; q.push(n); } if (!most || q.length > most.n) most = { i, n: q.length }; }
-    spots = spots.filter((h) => { h.stops = h.stops.filter((n) => group[n] === most.i); const ok = h.stops.length > (h.kind === "through" ? 1 : 0); if (!ok) lost.push(h.name); return ok; });
+    // A scene's viewpoint (h.view, goals/scene.js fromPose) no flight reaches, such as one high above, can still be jumped to
+    posed.length = 0;
+    spots = spots.filter((h) => { h.stops = h.stops.filter((n) => group[n] === most.i); const ok = h.stops.length > (h.kind === "through" ? 1 : 0); if (!ok) (h.view ? posed.push(h) : lost.push(h.name)); return ok; });
     return lost;
   }
   const aim = (p) => { const dx = p[0] - cam.x, dy = p[1] - cam.y, dz = p[2] - cam.z; aim.yaw = Math.atan2(dx, -dz); aim.pitch = clamp(Math.atan2(dy, hypot(dx, dz)), -1.1, 1.1); return (aim.far = hypot(dx, dy, dz)); };
@@ -329,7 +333,7 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
     }
     if (!steering) { const x = held ? 0 : clamp(seeTurn / 1.1, -1, 1), y = held ? 0 : clamp(-seeTilt / .8, -1, 1); follow(abs(x) < .02 ? 0 : x, abs(y) < .02 ? 0 : y); } // as the view turns
     // slower near things, so a cave isn't rushed
-    const want = min(1 + min(ahead * .55, d * 2), CRUISE * min(abs(speed), .8 + room / 9) * (hot >= 0 && (inHot || aim(nodes[spots[hot].stops[0]]) < 15) ? spots[hot].speed : 1) * clamp(min(ahead / 11, .25 + d / 7), .16, 1));
+    const want = (fast() ? FAST : 1) * min(1 + min(ahead * .55, d * 2), CRUISE * min(abs(speed), .8 + room / 9) * (hot >= 0 && (inHot || aim(nodes[spots[hot].stops[0]]) < 15) ? spots[hot].speed : 1) * clamp(min(ahead / 11, .25 + d / 7), .16, 1));
     v += (want * e - v) * (1 - exp(-dt * (want * e < v ? 5 : 1.2)));
     const c = cos(tp), x0 = cam.x, y0 = cam.y, z0 = cam.z, m = v * dt;
     cam.x += sin(ty) * c * m; cam.y += sin(tp) * m; cam.z -= cos(ty) * c * m;
@@ -367,7 +371,15 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
   toggle.addEventListener("click", () => (on ? stop() : start()));
   // Beside the play button: everything in the world stops, not only the flight, and goes on again
   const stillB = $("#fly-still");
-  function setStill(to) { if (!rest || still === to) return; still = to; flew = false; if (to) { unsteer(); if (on) stop(); } rest(to); showStill(); }
+  function setStill(to) { if (!rest || still === to) return; still = to; flew = false; if (to) { unsteer(); if (on) stop(); } rest(to); hush(to); showStill(); }
+  // ...and the world's sound with it (its sound button's), on again after if it was on
+  let hushed = false;
+  function hush(to) {
+    if (!sound) return;
+    if (to) { hushed = sound.on; if (hushed) sound.play(false); } else if (hushed && !sound.on) sound.play(true);
+    if (!to) hushed = false;
+    showSound();
+  }
   function showStill() {
     if (!stillB) return;
     stillB.lastChild.textContent = still ? "Resume motion" : "Stop all motion"; stillB.setAttribute("aria-pressed", String(still)); panel.classList.toggle("still", still);
@@ -375,9 +387,9 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
   }
   // A double-click stops everything, and the next goes on as it was. A click after a zoom (below) flies on.
   function twice() { const f = still ? flew : on; setStill(!still); if (still) flew = f; else if (f) start(); }
-  function click(once) {
+  function click(once, first) { // first: what a single click does before that (a scene's tour handing over the camera)
     if (clicked) { clearTimeout(clicked); clicked = 0; if (rest) twice(); return; }
-    clicked = setTimeout(() => { clicked = 0; if (again && !still) start(); if (!aimAt()) once(); }, 260); // flying: where to go
+    clicked = setTimeout(() => { clicked = 0; first?.(); if (again && !still) start(); if (!aimAt()) once(); }, 260); // flying: where to go
   }
   stillB?.addEventListener("click", () => setStill(!still));
   if (stillB) beside(toggle.parentElement);
@@ -404,10 +416,11 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
   reveal.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
   reveal.addEventListener("click", () => { openPanel(); $("#fly-close").focus(); });
   // ...and while a conversation (html.playMode, localsite.js) or what's open above the widget's row has set it aside
-  const showReveal = () => reveal.classList.toggle("on", panel.classList.contains("closed") || ((document.documentElement.classList.contains("playMode") || !!panel.parentElement?.matches(".voice-chat-ui[data-open]")) && !panel.classList.contains("asked")));
+  const showReveal = () => reveal.classList.toggle("on", panel.classList.contains("closed") || ((document.documentElement.classList.contains("playMode") || panel.classList.contains("aside") || !!panel.parentElement?.matches(".voice-chat-ui[data-open]")) && !panel.classList.contains("asked")));
   new MutationObserver(showReveal).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(showReveal).observe(panel, { attributes: true, attributeFilter: ["class"] });
   new MutationObserver(showReveal).observe(fullscreen, { attributes: true, attributeFilter: ["data-open"], subtree: true });
+  asideFor(panel, showReveal);
   $("#fly-close").addEventListener("click", () => { panel.classList.add("closed"); panel.classList.remove("asked"); unsteer(); });
   fullscreen.dataset.talkCenter = "Show the fly-through controls";
   document.addEventListener("talk-circle:center", openPanel);
@@ -527,9 +540,9 @@ export function flyThru({ fullscreen, cam, field, sample, escape, changed, sees,
     map, add, remove, recheck, start, stop, step, setSpeed, setZoom, panel, openPanel, zoomTo(x) { zoom = zoomNow = x; drawZoom(); }, setStill, showSound, click,
     /** Puts the camera at a hotspot at once, looking at it. The flight goes on from there. */
     jump(name) {
-      const h = find(name); if (!h || !leap) return false;
+      const h = find(name) || posed.find((p) => p.name.toLowerCase() === String(name).toLowerCase()); if (!h || !leap) return false;
       if (h.moves) follow(h);
-      if (!h.stops.length) return false;
+      if (!h.stops.length) { if (!h.view) return false; keep(); leap(h.at.slice(), h.at, h); pause(); return true; } // posed: scene.js puts the camera at its viewpoint
       const n = nodes[h.stops[h.kind === "through" ? 0 : h.stops.length >> 1]], to = h.kind === "through" ? nodes[h.stops[1]] : h.at;
       keep(); leap(n.slice(), to, h); pause(); return true;
     },
@@ -581,6 +594,26 @@ function hover(el, move, out) {
   el.addEventListener("pointerleave", end); el.addEventListener("pointercancel", end);
 }
 
+// Set aside (.aside, flythru.css) while the voice widget has something open above its row (its data-open: the typing box,
+// captions, notices or settings), its conversation panels show (data-conversation: the Conversation box, its ⋯ menu or a
+// past conversation), and during a conversation (html.playMode, from "I'm listening" on), as flythru.css does when they're
+// in one page. That's for a scene in a frame, whose widget is in the page around it, which this page's CSS can't see. In
+// the frame of another site's page, there's none to watch.
+function asideFor(panel, then) {
+  let outer = null; try { if (parent !== window) outer = parent.document; } catch { }
+  if (!outer) return;
+  const sync = (ui) => { panel.classList.toggle("aside", ui.hasAttribute("data-open") || ui.hasAttribute("data-conversation") || outer.documentElement.classList.contains("playMode")); then(); };
+  const find = () => {
+    const ui = outer.querySelector(".voice-chat-ui"); if (!ui) return false;
+    new MutationObserver(() => sync(ui)).observe(ui, { attributes: true, attributeFilter: ["data-open", "data-conversation"] });
+    new MutationObserver(() => sync(ui)).observe(outer.documentElement, { attributes: true, attributeFilter: ["class"] }); sync(ui);
+    return true;
+  };
+  if (find()) return;
+  const watch = new MutationObserver(() => { if (find()) watch.disconnect(); });
+  watch.observe(outer.body, { childList: true, subtree: true });
+  setTimeout(() => watch.disconnect(), 30000);
+}
 // Over the voice widget's row once it's on the page, if this widget has the slot
 function place_(fullscreen, panel, reveal) {
   const into = () => {
@@ -606,6 +639,9 @@ function placeReveal(fullscreen, reveal) {
     for (const doc of docs) {
       const ui = doc.querySelector(".voice-chat-ui"); if (!ui?.shadowRoot?.querySelector('slot[name="talk"]')) continue;
       if (!doc.getElementById("fly-show-style")) { const st = doc.createElement("style"); st.id = "fly-show-style"; st.textContent = REVEAL; doc.head.append(st); }
+      // One from a frame that loaded before this one (its scene loaded again) is gone with it; and this one goes with this page
+      for (const old of doc.querySelectorAll("#fly-show")) if (old !== reveal) old.remove();
+      if (doc !== document) addEventListener("pagehide", () => reveal.remove(), { once: true });
       reveal.slot = "talk";
       const last = () => { const talk = [...ui.querySelectorAll(':scope > [slot="talk"]')]; if (talk.at(-1) !== reveal) ui.append(reveal); };
       last(); new MutationObserver(last).observe(ui, { childList: true });

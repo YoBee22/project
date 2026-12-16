@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heritage Grove: before and after</title>
+<link rel="shortcut icon" href="data:image/x-icon;," type="image/x-icon">
+<style>
+  :root { color-scheme: dark; --bg: #15130f; --card: #1f1c17; --line: #36312a; --text: #ece6da; --dim: #a69d8e; --start: #c98b5a; --end: #7fb7a4; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header, main { max-width: 1260px; margin: 0 auto; padding: 0 24px; }
+  header { padding-top: 32px; padding-bottom: 8px; }
+  h1 { margin: 0 0 8px; font-size: 28px; font-weight: 600; }
+  header p { margin: 0 0 8px; max-width: 900px; color: var(--dim); }
+  header a, footer a { color: var(--end); }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 8px; }
+  nav a { padding: 4px 10px; border: 1px solid var(--line); border-radius: 14px; color: var(--text); text-decoration: none; font-size: 14px; }
+  nav a:hover { border-color: var(--dim); }
+  section { margin: 28px 0 40px; scroll-margin-top: 16px; }
+  h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .note { margin: 0 0 12px; color: var(--dim); font-size: 14px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 600px)); gap: 12px; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+  figcaption { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; font-size: 13px; color: var(--dim); }
+  .tag { font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .start .tag { color: var(--start); }
+  .end .tag { color: var(--end); }
+  footer { max-width: 1260px; margin: 0 auto; padding: 8px 24px 40px; color: var(--dim); font-size: 14px; }
+  .pair img { cursor: zoom-in; }
+  .pair img:focus-visible { outline: 2px solid var(--end); outline-offset: -2px; }
+  .showall { margin: 8px 0 0; }
+  button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 4px 14px; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  /* The slide show: every picture in page order, Start then End for each view, enlarged to 800 px wide */
+  dialog { padding: 0; border: 0; background: transparent; color: var(--text); width: min(800px, calc(100vw - 24px)); max-width: none; }
+  dialog::backdrop { background: rgba(8, 7, 5, .95); }
+  .show { width: 100%; }
+  .show .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .show .title { font-weight: 600; }
+  .show .count { color: var(--dim); font-size: 14px; white-space: nowrap; }
+  /* Two pictures stacked, so a new slide fades in over the last one */
+  .show .frame { position: relative; width: 800px; max-width: 100%; aspect-ratio: 600 / 337; border-radius: 4px; overflow: hidden; background: #000; }
+  .show .frame img { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; opacity: 0; transition: opacity .7s ease; }
+  .show .frame img.on { opacity: 1; }
+  .show .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .show .controls button { white-space: nowrap; }
+  .show .controls .close { margin-left: auto; }
+  .show .controls .side { margin-right: auto; }
+  .show.start .tag { color: var(--start); }
+  .show.end .tag { color: var(--end); }
+  @media (max-width: 800px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Heritage Grove: before and after</h1>
+  <p>Twelve views of the <a href="../">Heritage Grove</a> scene, each shown as first rendered during testing (Start) and in the
+    final build (End).</p>
+  <p>The Start set is the first full set of viewpoints, the one the first visual critic reviewed. Its five season and night
+    pictures were rendered a few minutes earlier. The End set comes from the build that passed the performance and
+    control checks, after six critic rounds. The scenes were rendered at 2560×1440 (the five early season and night
+    pictures at 1280×720) and are shown here 600 pixels wide.</p>
+  <nav id="toc"></nav>
+  <p class="showall"><button type="button" id="playAll">▶ Play slide show</button></p>
+</header>
+
+<main id="pairs"></main>
+
+<footer>
+  The pictures are in the start and end folders beside this page, under the same names. The critic's final review is in
+  <a href="../report/critic-final.md">../report/critic-final.md</a>.
+</footer>
+
+<dialog id="show" aria-label="Slide show">
+  <div class="show">
+    <div class="top"><span class="title"></span><span class="count"></span></div>
+    <div class="frame"><img alt=""><img alt=""></div>
+    <div class="controls">
+      <span class="side"><span class="tag"></span></span>
+      <button type="button" class="play">▶ Play</button>
+      <button type="button" class="close" aria-label="Close">✕</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+// Each pair: the file name (the same in start/ and end/), a title and a note on what changed
+const PAIRS = [
+  ['pose-1', 'Viewpoint 1: the porch across the lawn', 'The farmhouse, the solar pergola and the spider weeders on the path, autumn afternoon.'],
+  ['pose-2', 'Viewpoint 2: into the low sun', 'The blue core around the sun with a warm halo, long shadows on the lawn, the bronze hatch to the grotto.'],
+  ['pose-3', 'Viewpoint 3: the bonsai terraces', 'Footbridge, raked gravel, specimen bonsai on pedestals and the heron waterer.'],
+  ['pose-4', 'Viewpoint 4: the lake', 'The house mirrored in the lake, with the dock, rowboat and cascade. The reflection is multisampled in the End picture.'],
+  ['pose-5', 'Viewpoint 5: the carriage house', 'The moss-roofed garage and the tripod harvester. This viewpoint was reframed between Start and End.'],
+  ['pose-6', 'Viewpoint 6: the head of the stream', 'The copper-and-glass water towers and the tea house. This viewpoint was reframed between Start and End.'],
+  ['tour-strip', 'The 60-second guided tour', 'Frames taken at even steps through the fly-through.'],
+  ['spring-garden', 'Spring: the bonsai terraces', 'Blossom, petals drifting and morning mist on the lake.'],
+  ['summer-garden', 'Summer: the bonsai terraces', 'Full green canopy, with the sprinklers running in one bed.'],
+  ['night', 'Autumn night', 'Lamps, lit windows and the robots’ status lights as the main light.'],
+  ['winter-dusk', 'Winter dusk, A Christmas Carol', 'Snow, the gas lamps lit, garlands and wreaths on the porch.'],
+  ['christmas-night', 'Christmas night', 'Snowfall under a starry sky, with the house and lamps lit.'],
+];
+
+const main = document.getElementById('pairs'), toc = document.getElementById('toc'), SLIDES = [];
+for (const [name, title, note] of PAIRS) {
+  const sec = document.createElement('section'); sec.id = name;
+  const h = document.createElement('h2'); h.textContent = title;
+  const p = document.createElement('p'); p.className = 'note'; p.textContent = note;
+  const pair = document.createElement('div'); pair.className = 'pair';
+  for (const side of ['start', 'end']) {
+    const src = side + '/' + name + '.jpg';
+    const fig = document.createElement('figure'); fig.className = side;
+    const img = document.createElement('img'); img.src = src; img.loading = 'lazy'; img.decoding = 'async';
+    img.width = 600; img.height = 337; img.alt = title + ', ' + side;
+    const n = SLIDES.length; SLIDES.push({ src, title, side });
+    img.tabIndex = 0; img.title = 'Play the slide show from here';
+    img.addEventListener('click', () => openShow(n, true));
+    img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShow(n, true); } });
+    const cap = document.createElement('figcaption');
+    const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = side;
+    cap.append(tag); fig.append(img, cap); pair.append(fig);
+  }
+  sec.append(h, p, pair); main.append(sec);
+  const link = document.createElement('a'); link.href = '#' + name; link.textContent = title.replace(/:.*/, ''); toc.append(link);
+}
+
+// The slide show: the arrow keys step through, Play moves on at once and then every 2 s (round again after the last) and hides
+// itself, Space plays or pauses (bringing Play back), Esc or a click outside the picture closes it. Each slide fades in
+// over the last one once it has loaded.
+const dlg = document.getElementById('show'), box = dlg.querySelector('.show'), pics = [...box.querySelectorAll('.frame img')],
+  playBtn = box.querySelector('.play'), EVERY = 2000; // ms per slide, the .7 s fade included
+let at = 0, timer = 0, front = 0, turn = 0;
+dlg.tabIndex = -1; // so the keys still reach it once Play, which had the focus, is hidden
+function showSlide(i) {
+  at = (i + SLIDES.length) % SLIDES.length;
+  const s = SLIDES[at], back = pics[1 - front], mine = ++turn;
+  const swap = () => { // once it has loaded; a later step wins if keys are pressed faster than pictures load
+    if (mine !== turn) return;
+    back.classList.add('on'); pics[front].classList.remove('on'); front = 1 - front;
+  };
+  back.alt = s.title + ', ' + s.side;
+  if (back.getAttribute('src') === s.src && back.complete) swap();
+  else { back.onload = back.onerror = swap; back.src = s.src; }
+  box.className = 'show ' + s.side;
+  box.querySelector('.title').textContent = s.title;
+  box.querySelector('.count').textContent = (at + 1) + ' / ' + SLIDES.length;
+  box.querySelector('.tag').textContent = s.side;
+  new Image().src = SLIDES[(at + 1) % SLIDES.length].src; // fetch the next one ahead
+}
+function setPlaying(on) {
+  clearInterval(timer); timer = on ? setInterval(() => showSlide(at + 1), EVERY) : 0;
+  playBtn.hidden = on;
+}
+function openShow(i, play = false) {
+  showSlide(i); setPlaying(play);
+  if (!dlg.open) dlg.showModal();
+  (play ? dlg : playBtn).focus();
+}
+const step = d => { showSlide(at + d); if (timer) setPlaying(true); }; // (a step restarts Play's wait)
+const play = () => { showSlide(at + 1); setPlaying(true); }; // Play moves on at once, then every EVERY ms
+playBtn.onclick = () => { play(); dlg.focus(); };
+box.querySelector('.frame').onclick = () => { if (!timer) { play(); dlg.focus(); } }; // a click on the picture plays too
+box.querySelector('.close').onclick = () => dlg.close();
+dlg.addEventListener('close', () => setPlaying(false));
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+dlg.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); if (timer) { setPlaying(false); playBtn.focus(); } else play(); }
+});
+document.getElementById('playAll').onclick = () => openShow(0, true);
+</script>
+</body>
+</html>

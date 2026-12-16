@@ -1,11 +1,12 @@
 /* Lets a panel be dragged by its handle and resized from its sides and corners, inside the element it's in. Nothing is drawn for
    that: only the cursor changes (panels.css .framed). Used by the world panels (panels.js) and groundwater's own (world.js).
 
-   frame(panel, { handle, least, key, sized }) returns { moved, fit() }
+   frame(panel, { handle, least, key, sized, still }) returns { moved, fit() }
      handle  what it's dragged by, other than the buttons and inputs in it (the whole panel)
      least   () => [width, height] it can be resized to at the least
      key     () => which size to use, when a panel has several, such as one for each section
      sized   is called as it's resized
+     still   () => true while it's neither dragged nor resized, such as while it's filling the view
    It stays above the voice widget's row (FOOT), which would cover it.
    fit() keeps it inside, and is for when the panel is shown. A panel that's been moved or resized has the class "moved". */
 
@@ -13,7 +14,7 @@ const { min, max, hypot } = Math;
 const clamp = (x, a, b) => max(a, min(x, b));
 const EDGE = 4, FOOT = 58, SIDE = 6, USED = "button, input, select, textarea, a, summary, [role=button]";
 
-export function frame(panel, { handle = panel, least = () => [180, 120], key = () => "", sized } = {}) {
+export function frame(panel, { handle = panel, least = () => [180, 120], key = () => "", sized, still = () => false } = {}) {
   const within = panel.parentElement, sizes = new Map(), st = panel.style;
   let moved = false, x = 0, y = 0, act = null;
   panel.classList.add("framed");
@@ -35,7 +36,7 @@ export function frame(panel, { handle = panel, least = () => [180, 120], key = (
     x = clamp(x, EDGE, max(EDGE, W + EDGE - panel.offsetWidth)); y = clamp(y, EDGE, max(EDGE, H + EDGE - panel.offsetHeight)); put();
   }
   panel.addEventListener("pointermove", (e) => {
-    if (!act) { if (!e.buttons) shows(corner(e)); return; }
+    if (!act) { if (!e.buttons) shows(still() ? "" : corner(e)); return; }
     if (e.pointerId !== act.id) return;
     const dx = e.clientX - act.px, dy = e.clientY - act.py;
     if (!act.on) { if (hypot(dx, dy) < 3) return; act.on = moved = true; panel.classList.add("moved"); }
@@ -48,7 +49,7 @@ export function frame(panel, { handle = panel, least = () => [180, 120], key = (
     sizes.set(key(), [w, h]); fit(); sized?.();
   });
   panel.addEventListener("pointerdown", (e) => {
-    if (e.button || act) return;
+    if (e.button || act || still()) return;
     const c = corner(e);
     if (!c && (!handle.contains(e.target) || e.target.closest(USED) || (e.target === panel && e.offsetX > panel.clientWidth))) return; // or on its scroll bar
     const r = panel.getBoundingClientRect(), o = within.getBoundingClientRect();
@@ -60,6 +61,6 @@ export function frame(panel, { handle = panel, least = () => [180, 120], key = (
   panel.addEventListener("pointerup", end); panel.addEventListener("pointercancel", end);
   panel.addEventListener("pointerleave", () => { if (!act) shows(""); });
   panel.addEventListener("touchstart", (e) => { if (act) e.preventDefault(); }, { passive: false }); // dragged, and not scrolled
-  const seen = new ResizeObserver(() => { if (moved && !act) fit(); }); seen.observe(within); seen.observe(panel);
+  const seen = new ResizeObserver(() => { if (moved && !act && !still()) fit(); }); seen.observe(within); seen.observe(panel);
   return { get moved() { return moved; }, fit };
 }

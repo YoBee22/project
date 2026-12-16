@@ -1092,6 +1092,13 @@ http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
       return send(res, 200, await readFile(path.join(HERE, 'index.html')), TYPES['.html']);
     }
+    // The shared scripts builds load by a root path, such as /project/goals/world/scene-nav.js (the prompt's Controls)
+    if (req.method === 'GET' && p.startsWith('/project/goals/world/')) {
+      const f = path.resolve(WORLD, '.' + p.slice('/project/goals/world'.length));
+      if (!f.startsWith(WORLD + path.sep)) return send(res, 403, { error: 'forbidden' });
+      try { return send(res, 200, await readFile(f), TYPES[path.extname(f).toLowerCase()] || 'application/octet-stream'); }
+      catch { return send(res, 404, { error: 'not found' }); }
+    }
     if (req.method === 'GET' && p.startsWith('/builds/')) {
       const file = path.resolve(OUT, '.' + p.slice('/builds'.length));
       if (!file.startsWith(OUT + path.sep)) return send(res, 403, { error: 'forbidden' });
@@ -1761,13 +1768,22 @@ ${tg.map(t => '- ' + t).join('\n') || '- Chrome stable with WebGPU'}
 - GPU frame time no more than ${v.gpuMs} ms on average, and no frame over 16.7 ms during the scripted fly-through.
 
 Controls
-WASD move, mouse look (pointer lock), Q/E down and up, Shift fast, 1-6 viewpoints, Esc menu, M mute, H stats, T tour (plays the scripted fly-through). Keep T for the tour in every scene. The tour starts from the current viewpoint and eases onto its path over the first few seconds, and it ends by turning to face the scene's centerpiece. Touch: one-finger look, two-finger move, on-screen viewpoint buttons.
+The default navigation comes from the shared script project/goals/world/scene-nav.js, so don't write your own copy. Load it with <script src="/project/goals/world/scene-nav.js"><\/script> before the scene's own script (a root path, so the page works in its build folder and in goals/world), and when window.SceneNav is there, start it once the scene runs: const nav = SceneNav.start({ canvas, cam, poses, speed, limit, zoom, moved, paused, keys, unlocked }). cam is { x, y, z, yaw, pitch } in meters and radians, with yaw 0 looking toward -z, positive yaw turning right (pass turn: -1 if it turns left) and positive pitch looking up; poses are the viewpoints as [x, y, z, lookX, lookY, lookZ]; limit(cam) keeps the camera above the ground and inside the scene after each move; zoom(k), k from 1 to 6, zooms the field of view; moved() is called when the visitor moves or looks, so the tour can hand the camera back; paused() is true while the menu shows; keys holds the scene's own keys by e.code, such as { KeyT: tour, KeyM: mute, KeyH: stats, Escape: menu }; unlocked() is called when mouse look ends, since Esc leaves it without passing the key on. Call nav.step(dt) each frame, except while the tour has the camera. It returns { step(dt), pose(i), held(code), locked, zoomed, stop() }. When scene-nav.js is in your workspace, read the comment at its top: it describes the same.
+It gives W A S D and the arrow keys (read by e.code), Q/E down and up, Shift fast, a click for mouse look (pointer lock) and another click to leave it, drag to look, the wheel to zoom in mouse look, a double-click that stops all motion and another that resumes it, touch (one finger looks, two fingers move), and the viewpoints on 1 to 9 and 0.
+The scene adds only its own keys, through keys: T tour (plays the scripted fly-through), Esc menu, M mute, H stats, and any of its own. Keep T for the tour in every scene, and leave Shift+T, which tours all the episodes. The tour starts from the current viewpoint and eases onto its path over the first few seconds, and it ends by turning to face the scene's centerpiece. On touch screens, add on-screen viewpoint buttons that call nav.pose(i).
+Fallback: when window.SceneNav isn't there (the page opened from a file, or from a site without project/goals/world), the scene uses a small navigation of its own instead: W A S D, Q/E, drag to look, and the viewpoint keys, in about 40 lines, with the same step(dt) and pose(i). The scene's own keys work either way. If scene-nav.js isn't in your workspace (for example in a chat site's sandbox), still load it by that path and write the fallback.
+Shared controls
+The Project Goals worlds add the controls every scene shares from one script (project/goals/world/controls.js, with the fly-through in flythru.js and goals/scene.js in the Goals plugin), so don't build these yourself: the fly-through (F) and its on-screen controls, a click while it flies that flies toward what was clicked with a circle on it, a double-click that stops all motion and another that resumes it, and a click or drag during the tour that hands the camera to the fly-through from where it is. So that they work without changes to the scene:
+- Time everything that moves (its clock, animation, particles, bots, the tour) by the timestamp requestAnimationFrame passes each frame, never Date.now() or the audio clock. Holding that clock stops all motion.
+- Where window.SceneHook exists, hand it the scene's insides: SceneHook.sdp = (x, y, z) => density, above 0 inside what's solid and clamped to -1..1 about a meter either way; call SceneHook.step(dt) each frame before the scene's own movement and tour, and skip them while it returns true (the fly-through has the camera); call SceneHook.draw(pass) at the end of the main render pass; and once running, SceneHook.ready({ F, X, Y, Z, YAW, PITCH, V, poses, look, canvas, U, device, format, depth, samples, zoom, tan0, menu, cine, bounds, sound }): the camera's state object and its position, yaw and pitch keys, its velocity keys, the viewpoints as [x, y, z, lookX, lookY, lookZ], look(x, y, z, atX, atY, atZ), the canvas, the view-projection matrix and eye (U[0..15], U[32..35]), the GPU device, color and depth formats, samples(), zoom(k) on the field of view, its tangent at zoom 1, menu() and cine() (tour on), bounds { r, y0, y1 } and sound { muted(), mute() }.
+- Mark its state on body's classes: m while its menu shows, on once started, cine while the tour has the camera, e if it can't start, and give its start button the id d.
 
 Sound
 ${snd}
 
 Verification
 - Visual critic: ${r} round${r > 1 ? 's' : ''}. Each round renders the poses and a fly-through strip, a fresh critic subagent reviews ONLY those images, and you make one pass of fixes from its review. ${r === 1 ? 'Round 1 reviews the first full render, and the fixed version is not reviewed again.' : `Round 1 reviews the first full render, and each later round reviews the version fixed in the round before. The version fixed after round ${r} is not reviewed again.`} That is ${v.repeatPct}% of the full critic setup's limit of ${v.origRounds} rounds.
+- Controls: check them with scene-nav.js loaded and once without it (the fallback). A local test server rooted at the build folder also answers /project/goals/world/ from the project's goals/world folder (two folders up from the build folder), so the page finds it.
 - Performance: GPU timestamp queries and a frame-time log from the scripted fly-through (average, p99, max), --bench --headed.
 - Speed-ups:
 ${sp.map(s => '  - ' + s).join('\n')}`;
@@ -1786,10 +1802,10 @@ const RENDERER = {
 // File layout and external libraries, for the Technical specs.
 function filesSpec(v) {
   const one = v.files !== 'multi', lib = (v.renderer || 'webgpu') !== 'webgpu';
-  const out = [one ? '- Files: one self-contained index.html, with all scene code, shaders and styles inline.'
-    : '- Files: individual files. index.html loads separate ES modules and WGSL shader files from folders such as js/ and shaders/, using relative paths. Keep each file focused on one part of the scene and give files descriptive names.'];
-  if (v.extLibs) out.push('- External support files: libraries may load from shared public CDNs (for example jsDelivr or unpkg), pinned to exact versions. Make no other network requests.');
-  else out.push('- No external support files: the build makes no network requests.' + (lib ? (one ? ' Inline the pinned library in index.html.' : ' Keep a local copy of the pinned library in a lib/ folder.') : ''));
+  const out = [one ? '- Files: one self-contained index.html, with all scene code, shaders and styles inline, except the shared navigation script (Controls), which it loads and doesn\'t copy.'
+    : '- Files: individual files. index.html loads separate ES modules and WGSL shader files from folders such as js/ and shaders/, using relative paths. Keep each file focused on one part of the scene and give files descriptive names. The shared navigation script (Controls) is loaded from where it is, not copied in.'];
+  if (v.extLibs) out.push('- External support files: libraries may load from shared public CDNs (for example jsDelivr or unpkg), pinned to exact versions. Make no other network requests, other than the shared navigation script from this site.');
+  else out.push('- No external support files: the build makes no network requests, other than the shared navigation script from this site.' + (lib ? (one ? ' Inline the pinned library in index.html.' : ' Keep a local copy of the pinned library in a lib/ folder.') : ''));
   return out.join('\n');
 }
 // Sacred spaces guidance only when Pilgrimage to Mecca is checked (Winter Holidays theme).

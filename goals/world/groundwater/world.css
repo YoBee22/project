@@ -53,7 +53,7 @@ html:is(.beanPanelOpen, .pagetabsOpen) #gw-views, #fullscreen:has(> #worldPanel:
 }
 #gw-world button:hover { background: #ffffff2c; }
 #gw-world button[aria-pressed=true] { border-color: #8fe6ff; background: #1f7fb6; }
-/* #gw-open joins the icons in the upper left once they're there (world.js furnish), and shows while the panel is closed */
+/* #gw-open joins the icons in the upper left once they're there (world.js furnish), and opens and closes the panel */
 #gw-views[hidden], #gw-open[hidden], #gw-world > #gw-open { display: none; }
 #gw-world #gw-close { position: absolute; top: 5px; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; opacity: .75; }
 #gw-world #gw-close:hover { opacity: 1; background: #ffffff24; }

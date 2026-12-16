@@ -47,7 +47,7 @@ node goals/world/energy/tools/build-preview.mjs
 | `webgpu.js` | WGSL shaders, pipeline, buffers and scene submission |
 | `flight.js` | First-person keyboard, pointer-lock and touch controls |
 | `energy.js` | UI, tour, common interaction API and shared-panel adapter |
-| `hotspots.csv`, `floorplan.svg` | Shared hotspot list and map |
+| `hotspots.csv`, `floorplan.svg` | Shared hotspot list and map. `node goals/world/energy/tools/floorplan.mjs` redraws the map from OpenStreetMap: building footprints, roads by class with the major roads named, paths, parking and green space |
 | `model.test.mjs`, `controls.test.mjs` | Model invariants and interaction-state tests |
 | `preview.html` | Generated offline review copy |
 

@@ -8,8 +8,9 @@
 @starting-style { #flyThru { opacity: 0; } }
 #fullscreen > #flyThru { position: absolute; right: 16px; bottom: 62px; z-index: 102; }
 /* Closed with its X, or out of the way while someone uses the voice agent: a conversation, or its captions, typing box or
-   settings (data-open), unless the panel was asked for since (its button, #fly-show, left of the widget's ⚙). The talk circle being open doesn't hide it. */
-#flyThru.closed, html.playMode #flyThru:not(.asked), .voice-chat-ui[data-open] #flyThru:not(.asked), #fullscreen:has(> .voice-chat-ui[data-open]) > #flyThru:not(.asked), #fullscreen.earthShown #flyThru { display: none; }
+   settings (data-open), or its conversation panels (data-conversation: the Conversation box, its menu or a past conversation,
+   or a conversation in the page around a scene's frame, as .aside, flythru.js), unless the panel was asked for since (its button, #fly-show, left of the widget's ⚙). The talk circle being open doesn't hide it. */
+#flyThru.closed, html.playMode #flyThru:not(.asked), .voice-chat-ui:is([data-open], [data-conversation]) #flyThru:not(.asked), #fullscreen:has(> .voice-chat-ui:is([data-open], [data-conversation])) > #flyThru:not(.asked), #flyThru.aside:not(.asked), #fullscreen.earthShown #flyThru { display: none; }
 #fly-pad { position: relative; flex: none; width: 84px; height: 84px; border-radius: 50%; touch-action: none; cursor: pointer; }
 /* It steers out to the panel's edge too, 12px past its circle: there the ball stays at the rim, toward the pointer */
 #fly-pad::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; }

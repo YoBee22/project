@@ -48,6 +48,8 @@ GPU times come from WebGPU timestamp queries around the whole frame. The allocat
 
 The results of the last run are in [report/](report/), with the six viewpoint pictures, the tour strip and the visual critic's final review ([report/critic-final.md](report/critic-final.md)).
 
+[Before and after](iteration-samples/) shows twelve views side by side, as first rendered during testing and in the final build.
+
 ## Credit and license
 
 Heritage Grove follows the approach of [Abyssal Garden](https://github.com/Noniv/abyssal-garden) by Maksymilian Dendura (Noniv): a single self-contained WebGPU page with every asset made procedurally. It is released under the same MIT License, which is kept in full at the top of `scene.html`.
