@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Global desalination plants</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <header>
+        <h1>Global desalination plants</h1>
+        <p>Open data from Wikipedia, OpenStreetMap, EMODnet and Geoscience Australia</p>
+      </header>
+
+      <input id="search" type="search" placeholder="Search plants, cities, operators..." aria-label="Search plants, cities, operators" autocomplete="off">
+
+      <div class="filters">
+        <label>Technology<select id="f-technology"><option value="">All</option></select></label>
+        <label>Feedwater<select id="f-feedwater"><option value="">All</option></select></label>
+        <label>Status<select id="f-status"><option value="">All</option></select></label>
+        <label>Source<select id="f-source"><option value="">All</option></select></label>
+      </div>
+
+      <div id="count" aria-live="polite">Loading...</div>
+      <div id="list"></div>
+
+      <footer>
+        Data: Wikipedia (CC BY-SA), OpenStreetMap contributors (ODbL), EMODnet Human Activities, Geoscience Australia.
+        Some points are approximate; EMODnet locations are municipality centres.
+      </footer>
+    </aside>
+
+    <main id="stage">
+      <div id="map"></div>
+      <div id="legend"></div>
+      <section id="detail" hidden aria-label="Plant details"></section>
+    </main>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="desal-lib.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
