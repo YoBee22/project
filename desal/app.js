@@ -1,5 +1,5 @@
 /* app.js - sidebar (search, filters, list), clustered map and plant details.
-   Needs Leaflet + Leaflet.markercluster (loaded in index.html) and desal-lib.js. */
+   Needs Leaflet + Supercluster (loaded in index.html) and desal-lib.js. */
 (function () {
   'use strict';
   var D = window.DesalLib;
@@ -64,20 +64,14 @@
   }
 
   function initMap() {
-    map = L.map('map', { worldCopyJump: true, minZoom: 2, zoomControl: true }).setView([25, 15], 2);
+    // Same start view and clustering as desalmap.com (MapLibre: center [0, 20], zoom 1.6, cluster radius 45,
+    // cluster max zoom 8). MapLibre's zoom is one less than Leaflet's, so zoom 1.6 there is 2.6 here.
+    map = L.map('map', { worldCopyJump: true, minZoom: 1, zoomSnap: 0.1, zoomControl: true }).setView([20, 0], 2.6);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
     }).addTo(map);
-    cluster = L.markerClusterGroup({
-      chunkedLoading: true, showCoverageOnHover: false, maxClusterRadius: 45,
-      iconCreateFunction: function (c) {
-        var n = c.getChildCount();
-        var size = n < 10 ? 30 : n < 100 ? 36 : n < 500 ? 44 : 54;
-        return L.divIcon({ html: '<span>' + n + '</span>', className: 'dcluster', iconSize: L.point(size, size) });
-      }
-    });
-    map.addLayer(cluster);
+    cluster = makeClusterLayer();
     map.on('click', function () { /* clicking empty map keeps the panel open */ });
 
     var legend = $('legend');
@@ -89,6 +83,57 @@
     });
   }
 
+  // ---- clustering (Supercluster, the same library MapLibre and desalmap.com use) ---------------
+  // Offers the few calls the rest of this file needs: clearLayers, addLayers, hasLayer, zoomToShowLayer.
+  function makeClusterLayer() {
+    var group = L.layerGroup().addTo(map);
+    var shown = [];      // plant markers currently in the index
+    var index = null;
+    var CLUSTER_MAX_ZOOM = 8; // MapLibre zoom; plants are never clustered above it
+
+    // Leaflet zoom -> the zoom Supercluster gets in desalmap.com's map (checked: desalmap.com's start view
+    // clusters at 0, which gives its 747 / 208 / 46 / 21 ... groups)
+    function scZoom() { return Math.floor(map.getZoom()) - 2; }
+    function clusterIcon(n) {
+      var size = n < 10 ? 30 : n < 100 ? 36 : n < 500 ? 44 : 54;
+      return L.divIcon({ html: '<span>' + n + '</span>', className: 'dcluster', iconSize: L.point(size, size) });
+    }
+    function draw() {
+      group.clearLayers();
+      if (!index) return;
+      var z = Math.max(0, Math.min(scZoom(), CLUSTER_MAX_ZOOM + 1));
+      index.getClusters([-180, -85, 180, 85], z).forEach(function (f) {
+        var c = f.geometry.coordinates;
+        if (f.properties.cluster) {
+          var m = L.marker([c[1], c[0]], { icon: clusterIcon(f.properties.point_count) });
+          m.on('click', function () {
+            var to = Math.min(index.getClusterExpansionZoom(f.properties.cluster_id), CLUSTER_MAX_ZOOM + 1);
+            map.setView([c[1], c[0]], to + 2);
+          });
+          group.addLayer(m);
+        } else {
+          group.addLayer(shown[f.properties.i]);
+        }
+      });
+    }
+    map.on('zoomend', draw);
+
+    return {
+      clearLayers: function () { shown = []; index = null; group.clearLayers(); },
+      addLayers: function (layers) {
+        shown = layers;
+        index = new Supercluster({ radius: 45, maxZoom: CLUSTER_MAX_ZOOM, extent: 512 });
+        index.load(layers.map(function (m, i) {
+          var ll = m.getLatLng();
+          return { type: 'Feature', properties: { i: i }, geometry: { type: 'Point', coordinates: [ll.lng, ll.lat] } };
+        }));
+        draw();
+      },
+      hasLayer: function (m) { return shown.indexOf(m) >= 0; },
+      zoomToShowLayer: function (m, cb) { map.setView(m.getLatLng(), CLUSTER_MAX_ZOOM + 3); if (cb) cb(); }
+    };
+  }
+
   // ---- filters --------------------------------------------------------------------
   var FILTER_FIELDS = [
     { id: 'f-technology', key: 'technology' }, { id: 'f-feedwater', key: 'feedwater' },
@@ -97,8 +142,11 @@
   function buildFilters() {
     FILTER_FIELDS.forEach(function (f) {
       var sel = $(f.id);
-      D.uniqueValues(state.plants, f.key).forEach(function (o) {
-        sel.appendChild(el('option', { value: o.value, text: o.value + ' (' + o.count.toLocaleString('en-US') + ')' }));
+      var opts = D.uniqueValues(state.plants, f.key);
+      // same order as desalmap.com: A to Z, but Reverse osmosis first in Technology
+      if (f.key === 'technology') opts.sort(function (a, b) { return (b.value === 'Reverse osmosis') - (a.value === 'Reverse osmosis'); });
+      opts.forEach(function (o) {
+        sel.appendChild(el('option', { value: o.value, text: o.value }));
       });
     });
   }
@@ -172,7 +220,7 @@
     var active = state.filters.q || state.filters.technology || state.filters.feedwater || state.filters.status || state.filters.source;
     if (opts && opts.fit) {
       if (active && pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 8 });
-      else if (!active) map.setView([25, 15], 2);
+      else if (!active) map.setView([20, 0], 2.6);
     }
   }
 

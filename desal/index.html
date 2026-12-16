@@ -5,15 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Global desalination plants</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app">
     <aside id="sidebar">
       <header>
-        <h1>Global desalination plants</h1>
-        <p>Open data from Wikipedia, OpenStreetMap, EMODnet and Geoscience Australia</p>
+        <h1>Desal Map</h1>
+        <p>Global desalination plant map</p>
       </header>
 
       <input id="search" type="search" placeholder="Search plants, cities, operators..." aria-label="Search plants, cities, operators" autocomplete="off">
@@ -25,12 +24,17 @@
         <label>Source<select id="f-source"><option value="">All</option></select></label>
       </div>
 
-      <div id="count" aria-live="polite">Loading...</div>
+      <div id="count-row">
+        <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span id="count" aria-live="polite">Loading...</span>
+      </div>
       <div id="list"></div>
 
       <footer>
         Data: Wikipedia (CC BY-SA), OpenStreetMap contributors (ODbL), EMODnet Human Activities, Geoscience Australia.
         Some points are approximate; EMODnet locations are municipality centres.
+        <p class="note">About the count: EMODnet and Wikipedia plants follow desalmap.com's lists (943 and 111).
+        OpenStreetMap finds more plants today than when desalmap.com pulled it, so the total is a little higher than 1,091.</p>
       </footer>
     </aside>
 
@@ -42,7 +46,7 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://unpkg.com/supercluster@8.0.1/dist/supercluster.min.js"></script>
   <script src="desal-lib.js"></script>
   <script src="app.js"></script>
 </body>

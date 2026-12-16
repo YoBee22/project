@@ -19,6 +19,8 @@
  * Environment variables (all optional):
  *   DESAL_DATA_DIR   output folder (default: ./data next to this script)
  *   DESAL_FORCE=1    write the CSV even if it shrank a lot
+ *   DESAL_WIKI_LIVE=1    read today's Wikipedia page instead of data/wikipedia-snapshot.csv
+ *   DESAL_ALL_EMODNET=1  keep every EMODnet plant (default: one per location, like desalmap.com)
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -30,6 +32,9 @@ const OUT_FILE = path.join(DATA_DIR, 'desal-plants.csv');
 const TODAY = new Date().toISOString().slice(0, 10);
 const UA = 'ModelEarth-desal-pipeline/1.0 (https://github.com/ModelEarth/project)';
 const DESALMAP_TOTAL = 1091; // what desalmap.com showed when we looked; used only for the comparison printout
+// EMODnet: by default keep one plant per location, like desalmap.com. DESAL_ALL_EMODNET=1 keeps every plant
+// (units of one plant are still shown once).
+const ALL_EMODNET = /^(1|true|yes)$/i.test(process.env.DESAL_ALL_EMODNET || '');
 const RETRY_MS = Number(process.env.DESAL_RETRY_MS ?? 1500); // base wait between retries
 
 const COLUMNS = [
@@ -130,40 +135,55 @@ function fixAxis(lat, lon) {
 
 // ---------------------------------------------------------------- value normalisers
 
+// Technology and feedwater labels use desalmap.com's wording (which is also EMODnet's).
+const TECH_LABELS = ['Reverse osmosis', 'ED (Electrodialysis)', 'EDI (Electrodeionization)', 'EDR (Electrodialysis Reversal)',
+  'MED', 'MSF', 'NF (Nanofiltration)', 'NF / Sulfate Removal', 'Other / Unknown', 'VC (Vapour Compression)'];
+const FEED_LABELS = ['Brackish water', 'Brine or concentrated seawater (TDS >50000ppm)', 'Pure water or tap water (TDS <500ppm)',
+  'River water', 'Seawater', 'Wastewater'];
+const exactLabel = (s, labels) => labels.find((l) => l.toLowerCase() === s);
+
 function normTech(t, strict = false) {
   const s = clean(t).toLowerCase();
   if (!s) return '';
-  if (/forward osmosis/.test(s)) return 'Forward osmosis';
+  const exact = exactLabel(s, TECH_LABELS);
+  if (exact) return exact;
+  if (/sul(f|ph)ate/.test(s)) return 'NF / Sulfate Removal';
   if (/reverse|\bswro\b|\bbwro\b|\bro\b/.test(s)) return 'Reverse osmosis';
-  if (/multi[- ]?stage flash|\bmsf\b/.test(s)) return 'Multi-stage flash';
-  if (/multi[- ]?effect|\bmed\b/.test(s)) return 'Multi-effect distillation';
-  if (/vapou?r compression|\bmvc\b|\btvc\b/.test(s)) return 'Vapor compression';
-  if (/electrodialysis|\bedr?\b/.test(s)) return 'Electrodialysis';
-  if (/nanofiltration|\bnf\b/.test(s)) return 'Nanofiltration';
-  if (/ion exchange/.test(s)) return 'Ion exchange';
-  if (/hybrid/.test(s)) return 'Hybrid';
-  if (/distill|thermal/.test(s)) return 'Thermal (distillation)';
-  return strict ? '' : 'Other';
+  if (/multi[- ]?stage flash|\bmsf\b/.test(s)) return 'MSF';
+  if (/multi[- ]?effect|\bmed\b/.test(s)) return 'MED';
+  if (/vapou?r compression|\bmvc\b|\btvc\b|\bvc\b/.test(s)) return 'VC (Vapour Compression)';
+  if (/electrodeioni|\bedi\b/.test(s)) return 'EDI (Electrodeionization)';
+  if (/reversal|\bedr\b/.test(s)) return 'EDR (Electrodialysis Reversal)';
+  if (/electrodialysis|\bed\b/.test(s)) return 'ED (Electrodialysis)';
+  if (/nanofiltration|\bnf\b/.test(s)) return 'NF (Nanofiltration)';
+  return strict ? '' : 'Other / Unknown';
 }
 function normFeed(t, strict = false) {
   const s = clean(t).toLowerCase();
   if (!s) return '';
+  const exact = exactLabel(s, FEED_LABELS);
+  if (exact) return exact;
+  if (/brine|concentrat|tds\s*>/.test(s)) return 'Brine or concentrated seawater (TDS >50000ppm)';
+  if (/pure|tap ?water|drinking|tds\s*</.test(s)) return 'Pure water or tap water (TDS <500ppm)';
   if (/brackish/.test(s)) return 'Brackish water';
-  if (/sea|ocean|marine|salt ?water|saline/.test(s)) return 'Seawater';
   if (/waste|effluent|reclaimed|sewage|reuse/.test(s)) return 'Wastewater';
   if (/river|surface|fresh/.test(s)) return 'River water';
-  if (/brine/.test(s)) return 'Brine';
-  if (/ground|well|aquifer/.test(s)) return 'Groundwater';
+  if (/sea|ocean|marine|salt ?water|saline/.test(s)) return 'Seawater';
   return strict ? '' : 'Other';
 }
+// Status labels use desalmap.com's wording (which is also EMODnet's): Operational, Presumed Online,
+// Presumed Offline, Offline (Mothballed), Offline (Decommissioned). Wikipedia also lists plants that are
+// being built or planned; desalmap.com has no label for those, so they keep "Under construction" / "Planned".
 function normStatus(t, strict = false) {
   const s = clean(t).toLowerCase();
   if (!s) return '';
-  if (/decommission|closed|abandon|dismantl|demolish|retired|shut/.test(s)) return 'Decommissioned';
-  if (/non[- ]?operat|not operat|inoperat|off-?line|mothball|idle|standby|suspended|inactive|disused/.test(s)) return 'Idle';
+  if (/decommission|closed|abandon|dismantl|demolish|retired|shut/.test(s)) return 'Offline (Decommissioned)';
+  if (/presumed\s*off/.test(s)) return 'Presumed Offline';
+  if (/presumed\s*on/.test(s)) return 'Presumed Online';
+  if (/non[- ]?operat|not operat|inoperat|off-?line|mothball|idle|standby|suspended|inactive|disused/.test(s)) return 'Offline (Mothballed)';
   if (/commissioning|construct|building/.test(s)) return 'Under construction';
   if (/\bplan(ned|ning)?\b|propos|announc|in development|tender|contracted|pre-?contract|\bbid\b|pre-?bid/.test(s)) return 'Planned';
-  if (/operat|active|in service|in use|working|online/.test(s)) return 'Operating';
+  if (/operat|active|in service|in use|working|online/.test(s)) return 'Operational';
   return strict ? '' : 'Other';
 }
 const COUNTRY_ALIAS = {
@@ -319,7 +339,7 @@ function blankSuspectCoords(records) {
   }
 }
 
-async function pullWikipedia() {
+async function pullWikipediaLive() {
   const apiUrl = 'https://en.wikipedia.org/w/api.php?action=parse&page=Desalination_by_country&prop=text&format=json&formatversion=2&redirects=1';
   const json = parseJson(await fetchText(apiUrl), 'Wikipedia API');
   const html = json?.parse?.text;
@@ -372,6 +392,40 @@ async function pullWikipedia() {
   log(`  Wikipedia: ${tablesUsed} plant table(s) used`);
   blankSuspectCoords(records);
   return records;
+}
+
+// desalmap.com's Wikipedia list (111 plants) is not only the page's main table: it also takes plants from
+// three smaller tables and from the text under each country, with locations it looked up itself. To show the
+// same plants we use a copy of that list (data/wikipedia-snapshot.csv, from desalmap.com's plants.json,
+// pulled by desalmap.com on 2025-12-17). Note: desalmap.com labels every one of these plants
+// "Reverse osmosis / Seawater / Operational"; the Wikipedia page does not say that for most of them.
+// Set DESAL_WIKI_LIVE=1 to read today's Wikipedia page instead (main table only, about 69 plants).
+async function pullWikipedia() {
+  if (/^(1|true|yes)$/i.test(process.env.DESAL_WIKI_LIVE || '')) return pullWikipediaLive();
+  const file = path.join(HERE, 'data', 'wikipedia-snapshot.csv');
+  const rows = parseCsv(await readFile(file, 'utf8'));
+  const head = rows[0];
+  const pageUrl = 'https://en.wikipedia.org/wiki/Desalination_by_country';
+  log('  Wikipedia: using data/wikipedia-snapshot.csv (desalmap.com\'s list; set DESAL_WIKI_LIVE=1 for the live page)');
+  return rows.slice(1).map((r) => {
+    const o = {};
+    head.forEach((h, i) => { o[h] = r[i] ?? ''; });
+    return makeRecord('wikipedia', {
+      sourceId: `${o.country}|${o.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      sourceUrl: pageUrl,
+      name: o.name,
+      city: o.city,
+      country: o.country,
+      lat: o.lat === '' ? null : Number(o.lat),
+      lon: o.lon === '' ? null : Number(o.lon),
+      capacity: parseNumber(o.capacity_m3_day),
+      technology: o.technology,
+      feedwater: o.feedwater,
+      status: o.status,
+      operator: o.operator,
+      accuracy: 'approximate',
+    });
+  });
 }
 
 // ---------------------------------------------------------------- source 2: OpenStreetMap (Overpass)
@@ -521,7 +575,82 @@ async function pullEmodnet() {
       accuracy: 'municipality', // EMODnet gives the centroid of the municipality, not the plant itself
     }));
   }
-  return records;
+  if (ALL_EMODNET) {
+    const plants = collapseUnits(records);
+    log(`  EMODnet: ${records.length} rows collapsed into ${plants.length} plants (units / phases of one plant listed separately)`);
+    return plants;
+  }
+  const plants = onePerLocation(records);
+  log(`  EMODnet: ${records.length} rows -> ${plants.length} plants, one per location like desalmap.com (set DESAL_ALL_EMODNET=1 to keep every plant)`);
+  return plants;
+}
+
+// desalmap.com keeps one EMODnet plant per location: EMODnet puts every plant on its municipality's centre
+// point, and desalmap.com shows only the first plant listed at each point (943 points when we checked).
+// We do the same by default so the counts match. Rows without a location are kept.
+function onePerLocation(records) {
+  const seen = new Set();
+  return records.filter((r) => {
+    if (r.lat == null) return true;
+    const k = `${r.lat.toFixed(4)},${r.lon.toFixed(4)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// EMODnet lists the units or phases of one plant as separate rows (for example Yenikapi WWTP appears 5 times).
+// Rows with the same name, city and country become one plant:
+//   - capacity: if every unit gives the same number it is kept once (a repeated row, not extra capacity);
+//     if the numbers differ, they are added up (separate units of one plant).
+//   - status: the most active status among the units (one running unit means the plant is running).
+//   - other fields: from the biggest unit, or the first unit that has a value.
+// Rows without a name are never collapsed.
+const STATUS_RANK = ['Operational', 'Presumed Online', 'Under construction', 'Planned', 'Presumed Offline',
+  'Offline (Mothballed)', 'Offline (Decommissioned)', 'Other', ''];
+const unitKey = (r) => [r.name, r.city, r.country]
+  .map((v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim())
+  .join('|');
+
+function combineUnits(units) {
+  if (units.length === 1) return units[0];
+  // stable id: the unit with the smallest source id, so daily runs keep the same row id
+  const sorted = [...units].sort((a, b) => a.sourceId.localeCompare(b.sourceId, 'en', { numeric: true }));
+  const caps = units.map((u) => u.capacity).filter((c) => c != null);
+  let capacity = null;
+  if (caps.length) capacity = caps.every((c) => c === caps[0]) ? caps[0] : caps.reduce((a, b) => a + b, 0);
+  const bySize = [...sorted].sort((a, b) => (b.capacity ?? -1) - (a.capacity ?? -1));
+  const pick = (field) => (bySize.find((u) => u[field] !== '' && u[field] != null) || {})[field] ?? '';
+  const status = [...units].map((u) => u.status)
+    .sort((a, b) => rankOf(a) - rankOf(b))[0] || '';
+  const located = bySize.find((u) => u.lat != null);
+  return {
+    ...sorted[0],
+    capacity,
+    technology: pick('technology'),
+    feedwater: pick('feedwater'),
+    operator: pick('operator'),
+    status,
+    lat: located ? located.lat : null,
+    lon: located ? located.lon : null,
+    accuracy: located ? located.accuracy : '',
+  };
+}
+function rankOf(status) {
+  const i = STATUS_RANK.indexOf(status);
+  return i < 0 ? STATUS_RANK.length : i;
+}
+
+function collapseUnits(records) {
+  const groups = new Map();
+  const out = [];
+  for (const r of records) {
+    if (!r.name) { out.push(r); continue; }
+    const k = unitKey(r);
+    if (!groups.has(k)) { groups.set(k, []); out.push(k); }
+    groups.get(k).push(r);
+  }
+  return out.map((x) => (typeof x === 'string' ? combineUnits(groups.get(x)) : x));
 }
 
 // ---------------------------------------------------------------- source 4: Geoscience Australia
@@ -850,7 +979,13 @@ async function main() {
     const label = SOURCE_LABEL[r.key];
     let kept = 0;
     for (const p of prevRows.values()) {
-      if (p.source === label && !have.has(p.id)) { rows.push(p); have.add(p.id); kept++; }
+      if (p.source === label && !have.has(p.id)) {
+        // older files used other words (Operating, Idle, Multi-stage flash ...): bring them to today's labels
+        p.status = normStatus(p.status, true) || p.status;
+        p.technology = normTech(p.technology, true) || p.technology;
+        p.feedwater = normFeed(p.feedwater, true) || p.feedwater;
+        rows.push(p); have.add(p.id); kept++;
+      }
     }
     if (kept) {
       r.carried = kept;
@@ -886,6 +1021,11 @@ async function main() {
   log(`\ndesalmap.com showed about ${DESALMAP_TOTAL} plants; this run has ${rows.length} (${diff >= 0 ? '+' : ''}${diff}).`);
   log('Why the totals can differ:');
   log(' - desalmap.com may use different filters, a different merge, or an older data pull (we cannot see its pipeline).');
+  log(ALL_EMODNET
+    ? ' - DESAL_ALL_EMODNET=1 keeps every EMODnet plant; desalmap.com keeps only one per location (943 when we checked).'
+    : ' - EMODnet: one plant per location, the same rule desalmap.com uses (943 when we checked).')
+  log(' - Wikipedia: we use desalmap.com\'s own list of 111 plants (data/wikipedia-snapshot.csv) unless DESAL_WIKI_LIVE=1.')
+  log(' - desalmap.com used different OpenStreetMap queries (31 plants when we checked).')
   log(' - Our merge keeps plants that only one source lists (for example OpenStreetMap-only or EMODnet-only plants).');
   log(' - Plants that several sources list under different names or far-apart coordinates stay as separate rows.');
   for (const r of results) {
