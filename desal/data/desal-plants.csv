@@ -1134,7 +1134,7 @@ emodnet-desalination.2027,Magnitogorsk,Magnitogorsk,Russia,53.41861,59.04722,,Re
 osm-way-554919776,Nemmeli Seawater Desalination Plant,,,12.70343,80.22513,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/554919776,exact,2026-12-17
 osm-way-398384618,North Sound Sea Water Desalination Plant,,,18.48563,-64.38599,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/398384618,exact,2026-12-16
 emodnet-desalination.1750,Oosterbierum,Oosterbierum,Netherlands,53.19669,5.53596,,Reverse osmosis,Wastewater,Operational,,EMODnet Human Activities,https://emodnet.ec.europa.eu/geonetwork/srv/api/records/18d9daa1-eee4-4380-a2d0-fd20e4b47081,municipality,2026-12-16
-osm-way-203845012,Perth Seawater Desalination Plant,,,-32.20347,115.77397,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/203845012,exact,2026-12-17
+ga-Desalination_Plants:NationalMajorDesalinationPlants-2,Perth Desalination Plant,Kwinana,Australia,-32.20347,115.77397,,Reverse osmosis,,,WA Water Corporation,OpenStreetMap; Geoscience Australia,https://www.openstreetmap.org/way/203845012; https://ecat.ga.gov.au/geonetwork/srv/api/records/2bc566d4-a3c3-b77e-e053-12a3070a8226,exact,2026-12-18
 osm-way-98366324,Perur Desalination Plant,,,12.71385,80.22841,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/98366324,exact,2026-12-16
 osm-way-1054121449,Planta Desalado San Evaristo,,,24.91099,-110.70804,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/1054121449,exact,2026-12-16
 osm-way-1302744949,Planta desaladora Aqualia,,,27.91726,-110.74285,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/1302744949,exact,2026-12-16
@@ -1147,7 +1147,7 @@ osm-way-691467381,Planta Desalinizadora Provisur,Santa María del Mar,,-12.39446
 ga-Desalination_Plants:NationalMajorDesalinationPlants-6,Port Stanvac Desalination Plant,Lonsdale,Australia,-35.09630,138.48407,,Reverse osmosis,,,Adelaide Aqua,Geoscience Australia,https://ecat.ga.gov.au/geonetwork/srv/api/records/2bc566d4-a3c3-b77e-e053-12a3070a8226,exact,2026-12-16
 osm-node-13100369225,Potima Bay Desalination Plant,,,34.84351,32.38688,,,,,,OpenStreetMap,https://www.openstreetmap.org/node/13100369225,exact,2026-12-16
 emodnet-desalination.3287,Salamanca WWTP - Upgrade,Salamanca,Spain,40.96202,-5.67945,,,Wastewater,Operational,Confederación Hidrográfica del Duero,EMODnet Human Activities,https://emodnet.ec.europa.eu/geonetwork/srv/api/records/18d9daa1-eee4-4380-a2d0-fd20e4b47081,municipality,2026-12-16
-osm-way-166123670,Southern Seawater Desalination Plant,,,-33.13155,115.69952,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/166123670,exact,2026-12-17
+ga-Desalination_Plants:NationalMajorDesalinationPlants-4,Southern Seawater Desalination Plant,Binningup,Australia,-33.13155,115.69952,,Reverse osmosis,,,WA Water Corporation,OpenStreetMap; Geoscience Australia,https://www.openstreetmap.org/way/166123670; https://ecat.ga.gov.au/geonetwork/srv/api/records/2bc566d4-a3c3-b77e-e053-12a3070a8226,exact,2026-12-18
 osm-way-1302726118,Station de dessalement de Corso,,,36.76618,3.44606,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/1302726118,exact,2026-12-16
 osm-way-1167131761,Stumpy Point Reverse Osmosis Water Plant,,,35.70698,-75.76499,,,,,Dare County,OpenStreetMap,https://www.openstreetmap.org/way/1167131761,exact,2026-12-16
 osm-way-948083933,Sundrop Farms,,,-32.55040,137.84342,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/948083933,exact,2026-12-16
@@ -1158,7 +1158,7 @@ osm-way-1003321106,The Brackish Groundwater National Desalination Research Facil
 osm-way-1225400413,Usine de Désallement des Mamelles,,,14.72201,-17.50184,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/1225400413,exact,2026-12-16
 osm-way-680682030,Usine de Dessalement d'eau de Mer de Doraleh محطة تحلية مياه البحر في دوراليه,,,11.59380,43.06013,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/680682030,exact,2026-12-16
 emodnet-desalination.1777,Vaassen,Vaassen,Netherlands,52.32563,5.95479,,Reverse osmosis,Wastewater,Operational,,EMODnet Human Activities,https://emodnet.ec.europa.eu/geonetwork/srv/api/records/18d9daa1-eee4-4380-a2d0-fd20e4b47081,municipality,2026-12-16
-osm-way-110355133,Victorian Desalination Plant,,,-38.58736,145.52564,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/110355133,exact,2026-12-17
+ga-Desalination_Plants:NationalMajorDesalinationPlants-5,Victorian Desalination Plant,Wonthaggi,Australia,-38.58736,145.52564,,Reverse osmosis,,,AquaSure,OpenStreetMap; Geoscience Australia,https://www.openstreetmap.org/way/110355133; https://ecat.ga.gov.au/geonetwork/srv/api/records/2bc566d4-a3c3-b77e-e053-12a3070a8226,exact,2026-12-18
 osm-way-287519271,Water Desalination Plant,Ekerem,,38.05369,53.83511,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/287519271,exact,2026-12-16
 osm-way-1427859388,Witsand Solar Desalination Plant,,,-34.40098,20.78797,,,,,,OpenStreetMap,https://www.openstreetmap.org/way/1427859388,exact,2026-12-16
 emodnet-desalination.113,Zelzate,Zelzate,Belgium,51.19916,3.80874,,Reverse osmosis,Brackish water,Operational,Sidmar Steel Mill,EMODnet Human Activities,https://emodnet.ec.europa.eu/geonetwork/srv/api/records/18d9daa1-eee4-4380-a2d0-fd20e4b47081,municipality,2026-12-16
